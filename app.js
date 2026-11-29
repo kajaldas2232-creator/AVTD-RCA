@@ -325,14 +325,46 @@ const store = {
   get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }
 };
-const DEFAULT_FLAGGED = ['Package found in Audit', 'NTD Updated', 'Returned as per Client Instructions', 'Maximum attempts reached', 'Agent remark incorrect', 'Reattempt - As per NDR instructions', 'Package details changed by Delhivery'];
-const QUICK_REASONS = ['Consignee Unavailable', 'Consignee refused to accept', 'Delivery Rescheduled by Customer', 'Not attempted', 'Space issue at CX end', 'Open body vehicle required', 'CX number is switch off', 'CX address not serviceable', 'Address Incomplete', 'COD Amount Not Ready', 'Phone Not Reachable', 'Premises Closed', 'Manpower Shortage', 'Vehicle Delayed / Linehaul', 'Entry Restricted / Security', 'Out of Delivery Area (ODA)'];
-let flagged = (() => { try { const s = JSON.parse(store.get('avtdFlagged', 'null')); if (Array.isArray(s) && s.length) return s; } catch (e) {} return DEFAULT_FLAGGED.slice(); })();
+const DEFAULT_FLAGGED = [
+  // AVTD SL (Pending Dispatch) system / scan remarks
+  'Shipment Received at Facility',
+  'Removed From Dispatch',
+  'Trip Arrived',
+  'Unlock',
+  'Package Missing in Audit',
+  'Package details changed by shipper',
+  'Cleared by security for movement',
+  'Finance hold cleared',
+  'Documents re-shared by Client',
+  'Unexpected scan',
+  'No Remark',
+  // Delivery & general flagged remarks
+  'Package found in Audit',
+  'NTD Updated',
+  'Returned as per Client Instructions',
+  'Maximum attempts reached',
+  'Agent remark incorrect',
+  'Reattempt - As per NDR instructions',
+  'Package details changed by Delhivery'
+];
+const QUICK_REASONS = [
+  'Manpower Shortage', 'Vehicle Delayed / Linehaul', 'Heavy Load / Vehicle Capacity',
+  'Space issue at CX end', 'Open body vehicle required', 'Late Linehaul Arrival',
+  'Consignee Unavailable', 'Consignee refused to accept', 'Delivery Rescheduled by Customer',
+  'Not attempted', 'CX not responding the call', 'CX number is switch off',
+  'Incoming not available', 'CX address not serviceable', 'Address Incomplete',
+  'COD Amount Not Ready', 'Phone Not Reachable', 'Premises Closed',
+  'Entry Restricted / Security', 'Out of Delivery Area (ODA)'
+];
+let flagged = (() => { try { const s = JSON.parse(store.get('avtdFlaggedV2', 'null')); if (Array.isArray(s) && s.length) return s; } catch (e) {} return DEFAULT_FLAGGED.slice(); })();
 const isFlagged = r => flagged.some(f => norm(f) === norm(r.nsl));
-const TOP_REASONS = ['Consignee Unavailable', 'Delivery Rescheduled by Customer', 'Consignee refused to accept', 'Not attempted'];   // one-tap reasons
+const TOP_REASONS_DEL = ['Consignee Unavailable', 'Delivery Rescheduled by Customer', 'Consignee refused to accept', 'Not attempted'];
+const TOP_REASONS_AVTD = ['Manpower Shortage', 'Not attempted', 'Space issue at CX end', 'Open body vehicle required'];
+let fixFilter = 'all';
 const fk = r => r.catN + '|' + r.mwn;   // LM and RVP rows with the same MWN keep separate reasons
 const reasonOf = r => fixes[fk(r)] || r.nsl;   // typed reason wins over the system remark
 const saveFixes = () => store.set(fileKey, JSON.stringify(fixes));
+const isAvtdPend = r => r.remN === 'pending';
 
 // All pending AWBs of a hub (AVTD pending + delivery pending), each once.
 function hubPend(h) {
@@ -346,31 +378,55 @@ function hubPend(h) {
   rv.filter(r => r.remN === 'dispatched' && r.ssN !== 'intransit').forEach(r => set.add(r));
   return Array.from(set);
 }
-const segOf = r => (r.catN === 'rvp' ? 'RVP ' : '') + r.pdt + (r.remN === 'pending' ? ' AVTD' : ' Delivery');
+const segOf = r => (r.catN === 'rvp' ? 'RVP ' : '') + r.pdt + (isAvtdPend(r) ? ' AVTD SL' : ' Delivery');
+
+function matchFixFilter(r) {
+  if (fixFilter === 'avtd') return isAvtdPend(r);
+  if (fixFilter === 'del') return !isAvtdPend(r);
+  return true;
+}
 
 function renderFix(hubRows) {
   const pend = hubPend(hubRows);
-  const todo = pend.filter(r => isFlagged(r) && !fixes[fk(r)]), done = pend.filter(r => fixes[fk(r)]);
-  const cnt = $('fixCount'); cnt.textContent = todo.length; cnt.className = 'cnt ' + (todo.length ? 'bad' : 'ok');
+  const allTodo = pend.filter(r => isFlagged(r) && !fixes[fk(r)]);
+  const allDone = pend.filter(r => fixes[fk(r)]);
+  const avtdTodo = allTodo.filter(isAvtdPend).length;
+  const delTodo = allTodo.length - avtdTodo;
+
+  const setCnt = (id, n) => { const c = $(id); if (!c) return; c.textContent = n; c.className = 'cnt ' + (n ? 'bad' : 'ok'); };
+  setCnt('fixCount', allTodo.length);
+  setCnt('ffAll', allTodo.length);
+  setCnt('ffAvtd', avtdTodo);
+  setCnt('ffDel', delTodo);
+  document.querySelectorAll('#fixFilter button').forEach(b => b.classList.toggle('on', b.dataset.ff === fixFilter));
+
   const box = $('fixAlert');
-  box.style.display = (todo.length || done.length) ? 'flex' : 'none';
-  box.className = 'msg alertbar ' + (todo.length ? 'warn' : 'info');
-  $('fixAlertText').textContent = todo.length
-    ? `${todo.length} pending AWB(s) in this hub have flagged remarks that need actual reasons before submitting.`
-    : `All flagged remarks in this hub now have actual reasons (${done.length} updated).`;
-  $('fixAlertBtn').style.display = todo.length ? '' : 'none';
+  box.style.display = (allTodo.length || allDone.length) ? 'flex' : 'none';
+  box.className = 'msg alertbar ' + (allTodo.length ? 'warn' : 'info');
+  $('fixAlertText').textContent = allTodo.length
+    ? `${allTodo.length} pending AWB(s) have flagged remarks (${avtdTodo} AVTD SL, ${delTodo} Delivery) that need actual reasons.`
+    : `All flagged remarks in this hub now have actual reasons (${allDone.length} updated).`;
+  $('fixAlertBtn').style.display = allTodo.length ? '' : 'none';
 
   const sug = new Set(QUICK_REASONS);
   hubRows.forEach(r => { if (r.nsl !== 'No Remark' && !isFlagged(r)) sug.add(r.nsl); });
   const dl = $('reasonList'); dl.innerHTML = '';
   Array.from(sug).sort().forEach(s => { const o = el('option'); o.value = s; dl.appendChild(o); });
 
+  const showAll = $('fixShowAll') && $('fixShowAll').checked;
+  const scopedPend = pend.filter(matchFixFilter);
+  const todo = showAll
+    ? scopedPend.filter(r => !fixes[fk(r)])
+    : scopedPend.filter(r => isFlagged(r) && !fixes[fk(r)]);
+  const done = scopedPend.filter(r => fixes[fk(r)]);
+
   const bulk = $('bulkRem'); bulk.innerHTML = '';
   const g = Object.create(null); todo.forEach(r => { g[r.nsl] = (g[r.nsl] || 0) + 1; });
   Object.entries(g).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => { const o = el('option', '', `${k} (${v})`); o.value = k; bulk.appendChild(o); });
 
   const bc = $('bulkChips'); bc.innerHTML = '';
-  TOP_REASONS.forEach(t => { const c = el('button', 'chip', t); c.type = 'button'; c.onclick = () => { $('bulkReason').value = t; }; bc.appendChild(c); });
+  const bulkChipsList = fixFilter === 'avtd' ? TOP_REASONS_AVTD : fixFilter === 'del' ? TOP_REASONS_DEL : TOP_REASONS_AVTD.slice(0, 2).concat(TOP_REASONS_DEL.slice(0, 3));
+  bulkChipsList.forEach(t => { const c = el('button', 'chip', t); c.type = 'button'; c.onclick = () => { $('bulkReason').value = t; }; bc.appendChild(c); });
 
   const tb = $('fixBody'); tb.innerHTML = '';
   todo.concat(done).forEach(r => {
@@ -381,12 +437,18 @@ function renderFix(hubRows) {
     b.onclick = () => fixes[fk(r)] ? revertFix(fk(r)) : applyFix(fk(r), inp.value);
     const ti = el('td'), tbtn = el('td'); ti.appendChild(inp); tbtn.appendChild(b);
     const chips = el('div', 'chips');
-    TOP_REASONS.forEach(t => { const c = el('button', 'chip' + (fixes[fk(r)] === t ? ' on' : ''), t); c.type = 'button'; c.onclick = () => applyFix(fk(r), t, true); chips.appendChild(c); });
+    const rowChips = isAvtdPend(r) ? TOP_REASONS_AVTD : TOP_REASONS_DEL;
+    rowChips.forEach(t => { const c = el('button', 'chip' + (fixes[fk(r)] === t ? ' on' : ''), t); c.type = 'button'; c.onclick = () => applyFix(fk(r), t, true); chips.appendChild(c); });
     ti.appendChild(chips);
-    tr.append(el('td', '', r.mwn), el('td', '', r.cl), el('td', '', segOf(r)), el('td', '', r.nsl), ti, tbtn);
+    const segTd = el('td');
+    segTd.appendChild(el('span', 'seg-tag ' + (isAvtdPend(r) ? 'avtd' : 'del'), segOf(r)));
+    tr.append(el('td', '', r.mwn), el('td', '', r.cl), segTd, el('td', '', r.nsl), ti, tbtn);
     tb.appendChild(tr);
   });
-  if (!tb.children.length) { const tr = el('tr'), td = el('td', '', 'No flagged pending AWBs for this hub.'); td.colSpan = 6; tr.appendChild(td); tb.appendChild(tr); }
+  if (!tb.children.length) {
+    const msg = fixFilter === 'avtd' ? 'No flagged AVTD SL pending AWBs for this hub.' : fixFilter === 'del' ? 'No flagged Delivery pending AWBs for this hub.' : 'No flagged pending AWBs for this hub.';
+    const tr = el('tr'), td = el('td', '', msg); td.colSpan = 6; tr.appendChild(td); tb.appendChild(tr);
+  }
   if (document.activeElement !== $('flagBox')) $('flagBox').value = flagged.join('\n');
 }
 
@@ -400,10 +462,13 @@ function applyFix(mwn, val, noFocus) {
 function revertFix(mwn) { delete fixes[mwn]; saveFixes(); renderAll(); }
 function applyBulk() {
   const rem = $('bulkRem').value, reason = $('bulkReason').value.trim();
-  if (!rem) return toast('No flagged remarks left to update.');
+  if (!rem) return toast('No remarks left to update.');
   if (!reason) return toast('Type the actual reason first.');
+  const showAll = $('fixShowAll') && $('fixShowAll').checked;
   let n = 0;
-  hubPend(rows.filter(r => r.cn === $('facilitySelect').value)).forEach(r => { if (isFlagged(r) && r.nsl === rem && !fixes[fk(r)]) { fixes[fk(r)] = reason; n++; } });
+  hubPend(rows.filter(r => r.cn === $('facilitySelect').value)).filter(matchFixFilter).forEach(r => {
+    if ((showAll || isFlagged(r)) && r.nsl === rem && !fixes[fk(r)]) { fixes[fk(r)] = reason; n++; }
+  });
   saveFixes(); $('bulkReason').value = ''; renderAll(); toast(`Updated ${n} AWB(s)`);
 }
 function clearFixes() {
@@ -413,15 +478,16 @@ function clearFixes() {
 }
 function saveFlags() {
   flagged = $('flagBox').value.split('\n').map(s => s.trim()).filter(Boolean);
-  store.set('avtdFlagged', JSON.stringify(flagged)); renderAll(); toast('Flagged list saved');
+  store.set('avtdFlaggedV2', JSON.stringify(flagged)); renderAll(); toast('Flagged list saved');
 }
-function resetFlags() { flagged = DEFAULT_FLAGGED.slice(); store.set('avtdFlagged', JSON.stringify(flagged)); renderAll(); toast('Flagged list reset'); }
+function resetFlags() { flagged = DEFAULT_FLAGGED.slice(); store.set('avtdFlaggedV2', JSON.stringify(flagged)); renderAll(); toast('Flagged list reset'); }
 
 function showTab(t) {
   ['cards', 'report', 'fix', 'fe', 'summary'].forEach(k => { $('p-' + k).style.display = k === t ? 'block' : 'none'; });
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
 }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
+$('fixFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixFilter = b.dataset.ff; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
 
 function setTheme(t) {
   document.documentElement.setAttribute('data-theme', t); store.set('avtdTheme', t);

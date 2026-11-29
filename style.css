@@ -288,3 +288,17 @@ html[data-theme=dark] .note-caret:hover { color: #93c5fd; }
 html[data-theme=dark] .note-menu { background: #121826; border-color: #2a3a5e; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45); }
 html[data-theme=dark] .note-opt { color: #e2e8f0; border-bottom-color: #1e293b; }
 html[data-theme=dark] .note-opt:hover { background: #1e2946; color: #93c5fd; }
+/* ---- Fix Remarks AVTD SL / Delivery filter bar ---- */
+.fix-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.fix-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.fix-pills button { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; color: #334155; }
+.fix-pills button.on { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+.fix-all-chk { font-size: 12.5px; font-weight: 600; color: #475569; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.seg-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.seg-tag.avtd { background: #fef3c7; color: #92400e; }
+.seg-tag.del { background: #e0e7ff; color: #3730a3; }
+html[data-theme=dark] .fix-pills button { background: #0e1424; border-color: #2a3555; color: #cbd5e1; }
+html[data-theme=dark] .fix-pills button.on { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+html[data-theme=dark] .fix-all-chk { color: #cbd5e1; }
+html[data-theme=dark] .seg-tag.avtd { background: #422c0a; color: #fde68a; }
+html[data-theme=dark] .seg-tag.del { background: #1e2454; color: #c7d2fe; }
