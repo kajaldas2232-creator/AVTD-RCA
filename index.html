@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Delhivery AVTD RCA Generator</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div class="container">
@@ -63,6 +63,7 @@
       <button type="button" data-t="report">Hub Report</button>
       <button type="button" data-t="fix">Fix Remarks <span class="cnt ok" id="fixCount">0</span></button>
       <button type="button" data-t="fe">FE-wise Report</button>
+      <button type="button" data-t="ageing">Ageing &gt;48h <span class="cnt ok" id="ageCount">0</span></button>
       <button type="button" data-t="summary">All-Hubs Summary</button>
     </div>
 
@@ -129,6 +130,30 @@
       </div>
     </div>
 
+
+    <div id="p-ageing" style="display:none;">
+      <div class="panel">
+        <div class="fe-bar">
+          <div class="fe-hub-chip"><span class="fe-hub-k">cs_sl</span><span class="fe-hub-v" id="ageHubName">-</span></div>
+          <div class="fe-tools">
+            <button type="button" class="btn btn-green" data-act="copyAgeing">Copy Ageing Report</button>
+            <button type="button" class="btn" style="background:#7c3aed" data-act="copyAgeingNotes">Copy Notes</button>
+          </div>
+        </div>
+        <div class="fix-filter-bar">
+          <div class="fix-pills" id="ageFilter">
+            <button type="button" data-af="all" class="on">All &gt;48h <span class="cnt ok" id="afAll">0</span></button>
+            <button type="button" data-af="b2b">B2B <span class="cnt ok" id="afB2b">0</span></button>
+            <button type="button" data-af="b2chvy">B2C + Heavy <span class="cnt ok" id="afB2cHvy">0</span></button>
+          </div>
+        </div>
+        <div class="table-wrap age-wrap"><table class="age-tbl">
+          <thead><tr><th>MWN</th><th>Client</th><th>Customer Name (nm)</th><th>Ageing</th><th>Remark</th><th>Note</th></tr></thead>
+          <tbody id="ageBody"></tbody>
+        </table></div>
+      </div>
+    </div>
+
     <div id="p-summary" style="display:none;">
       <div class="panel">
         <p class="hint">Click a hub to open its RCA cards. Green 90%+, amber 75%+, red below. HAPCI and To fix are counts.</p>
@@ -142,6 +167,6 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=15" defer></script>
+<script src="app.js?v=17" defer></script>
 </body>
 </html>

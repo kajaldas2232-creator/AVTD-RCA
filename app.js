@@ -68,13 +68,25 @@ const readSlice = (file, a, b) => new Promise((res, rej) => {
 });
 // Copy a string so a kept value does not keep the whole 8 MB chunk it was cut from alive in memory.
 const own = s => s ? (' ' + s).slice(1) : s;
+const parseTs = s => {
+  if (!s) return 0;
+  const m = String(s).trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) : 0;
+};
+const fmtAge = h => {
+  const hrs = Math.floor(h);
+  if (hrs < 72) return hrs + 'h';
+  const d = Math.floor(hrs / 24), r = hrs % 24;
+  return r ? `${d}d ${r}h` : `${d}d`;
+};
+
 
 function createParser(opts) {
   opts = opts || {};
-  const out = { rows: [], total: 0, flags: Object.create(null), missing: [], headers: [], hasFe: false };
+  const out = { rows: [], total: 0, flags: Object.create(null), missing: [], headers: [], hasFe: false, maxRefMs: 0 };
   let headers = null, stop = false, carry = '', started = false;
   const idx = {};
-  let feDn = -1, feDw = -1;
+  let feDn = -1, feDw = -1, incIdx = -1, fpdIdx = -1, sdIdx = -1, nmIdx = -1;
   const get = (row, k) => idx[k] < 0 ? '' : own((row[idx[k]] || '').trim());
   const findCol = guesses => { for (const g of guesses) { const i = headers.indexOf(g); if (i >= 0) return i; } return -1; };
 
@@ -86,6 +98,7 @@ function createParser(opts) {
       NEEDED.forEach(k => idx[k] = headers.indexOf(norm(k)));
       out.missing = NEEDED.filter(k => idx[k] < 0);
       if (out.missing.length) stop = true;
+      incIdx = headers.indexOf('shipmentincoming'); fpdIdx = headers.indexOf('fpd'); sdIdx = headers.indexOf('sd'); nmIdx = headers.indexOf('nm');
       if (opts.fe) { feDn = findCol(FE_GUESS); feDw = findCol(DWBN_GUESS); out.hasFe = feDn >= 0; }
       return;
     }
@@ -105,8 +118,11 @@ function createParser(opts) {
       nsl: nslRaw || 'No Remark',
       nslN: norm(nslRaw),
       dn: feDn >= 0 ? own((row[feDn] || '').trim()) : '',
-      dw: feDw >= 0 ? own((row[feDw] || '').trim()) : ''
+      dw: feDw >= 0 ? own((row[feDw] || '').trim()) : '',
+      incMs: (incIdx >= 0 ? parseTs(row[incIdx]) : 0) || (fpdIdx >= 0 ? parseTs(row[fpdIdx]) : 0),
+      nm: nmIdx >= 0 ? own((row[nmIdx] || '').trim()) : ''
     };
+    if (sdIdx >= 0) { const sMs = parseTs(row[sdIdx]); if (sMs > out.maxRefMs) out.maxRefMs = sMs; }
     out.rows.push(o);
   }
 
@@ -284,6 +300,54 @@ function buildAVTDSection(title, subRows, groupByClient, showExcl) {
   }
   return { title, pct, text: out.join('\n') };
 }
+
+function buildAgeingSection(lm, groupByClient) {
+  const refMs = (parseInfo && parseInfo.maxRefMs) || Date.now();
+  const list = [];
+  lm.forEach(r => {
+    if (r.ssN === 'delivered' || !r.incMs) return;
+    if (r.pdtN !== 'b2b' && r.pdtN !== 'b2c' && r.pdtN !== 'heavy') return;
+    const hrs = (refMs - r.incMs) / 3600000;
+    if (hrs > 48) list.push({ r, hrs });
+  });
+  const b2b = list.filter(x => x.r.pdtN === 'b2b').sort((a, b) => b.hrs - a.hrs);
+  const b2cHvy = list.filter(x => x.r.pdtN === 'b2c' || x.r.pdtN === 'heavy').sort((a, b) => b.hrs - a.hrs);
+  const b2cCnt = b2cHvy.filter(x => x.r.pdtN === 'b2c').length;
+  const hvyCnt = b2cHvy.length - b2cCnt;
+
+  const fmtGroup = (label, items, showPdt) => {
+    const lines = ['', `=== ${label} - ${items.length} ===`];
+    if (!items.length) { lines.push('None'); return lines; }
+    const byNsl = Object.create(null);
+    items.forEach(x => { const k = reasonOf(x.r); (byNsl[k] = byNsl[k] || []).push(x); });
+    Object.entries(byNsl).sort((a, b) => b[1].length - a[1].length).forEach(([reason, arr]) => {
+      lines.push('', `>>${reason} - ${arr.length}`);
+      if (groupByClient) {
+        const byCl = Object.create(null);
+        arr.forEach(x => { (byCl[x.r.cl] = byCl[x.r.cl] || []).push(x); });
+        Object.entries(byCl).forEach(([cl, cArr]) => {
+          lines.push(cl);
+          cArr.forEach(x => lines.push(`${x.r.mwn} (${fmtAge(x.hrs)}${showPdt ? ', ' + x.r.pdt : ''})`));
+        });
+      } else {
+        arr.forEach(x => lines.push(`${x.r.mwn} [${x.r.cl}] (${fmtAge(x.hrs)}${showPdt ? ', ' + x.r.pdt : ''})`));
+      }
+    });
+    return lines;
+  };
+
+  const out = [
+    `Total >48 hrs - ${list.length}`,
+    `B2B - ${b2b.length}`,
+    `B2C + Heavy - ${b2cHvy.length} (B2C: ${b2cCnt}, Heavy: ${hvyCnt})`
+  ];
+  if (b2b.length || b2cHvy.length) {
+    out.push(...fmtGroup('B2B (>48 hrs)', b2b, false));
+    out.push(...fmtGroup('B2C + Heavy (>48 hrs)', b2cHvy, true));
+  }
+  return { title: 'Ageing >48 hrs (B2B & B2C + Heavy)', pct: String(list.length), text: out.join('\n') };
+}
+
 
 function buildDelSection(title, subRows, isRvp, groupByClient) {
   const disp = subRows.filter(r => r.remN === 'dispatched');
@@ -483,11 +547,12 @@ function saveFlags() {
 function resetFlags() { flagged = DEFAULT_FLAGGED.slice(); store.set('avtdFlaggedV2', JSON.stringify(flagged)); renderAll(); toast('Flagged list reset'); }
 
 function showTab(t) {
-  ['cards', 'report', 'fix', 'fe', 'summary'].forEach(k => { $('p-' + k).style.display = k === t ? 'block' : 'none'; });
+  ['cards', 'report', 'fix', 'fe', 'ageing', 'summary'].forEach(k => { $('p-' + k).style.display = k === t ? 'block' : 'none'; });
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
 }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
 $('fixFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixFilter = b.dataset.ff; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
+$('ageFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ageFilter = b.dataset.af; renderAgeing(); } });
 
 function setTheme(t) {
   document.documentElement.setAttribute('data-theme', t); store.set('avtdTheme', t);
@@ -613,6 +678,7 @@ function renderAll() {
   renderSummary();
   renderReport();
   renderFe();
+  renderAgeing();
 }
 
 
@@ -979,6 +1045,180 @@ function copyFe() {
   } else copyText(txt, 'FE pivot report copied');
 }
 
+
+// ---- Ageing >48 hrs tab (B2B & B2C + Heavy with Client, Customer Name nm, and Notes) ----
+let ageFilter = 'all';
+
+function buildAgeingData(cn) {
+  const refMs = (parseInfo && parseInfo.maxRefMs) || Date.now();
+  const hub = rows.filter(r => r.cn === cn && r.catN === 'lmforward' && r.ssN !== 'delivered' && r.incMs);
+  const all = [];
+  hub.forEach(r => {
+    if (r.pdtN !== 'b2b' && r.pdtN !== 'b2c' && r.pdtN !== 'heavy') return;
+    const hrs = (refMs - r.incMs) / 3600000;
+    if (hrs > 48) all.push({ r, hrs });
+  });
+  const b2b = all.filter(x => x.r.pdtN === 'b2b').sort((a, b) => b.hrs - a.hrs);
+  const b2cHvy = all.filter(x => x.r.pdtN === 'b2c' || x.r.pdtN === 'heavy').sort((a, b) => b.hrs - a.hrs);
+  return { hub: cn, total: all.length, b2b, b2cHvy };
+}
+
+function makeNoteControl(mwn, onSave) {
+  const wrap = el('div', 'note-wrap');
+  const inp = el('input', 'mwn-note');
+  inp.type = 'text'; inp.placeholder = 'Select or type note...'; inp.maxLength = 300;
+  inp.autocomplete = 'off'; inp.enterKeyHint = 'done';
+  inp.setAttribute('aria-label', 'Note for ' + mwn);
+  inp.value = noteOf(mwn);
+  inp.classList.toggle('has', !!inp.value.trim());
+
+  const caret = el('button', 'note-caret', '▾');
+  caret.type = 'button';
+  caret.setAttribute('aria-label', 'Show preset reasons');
+
+  const menu = el('div', 'note-menu');
+  const saveVal = val => {
+    inp.value = val;
+    setNote(mwn, val);
+    inp.classList.toggle('has', !!val.trim());
+    if (onSave) onSave();
+  };
+  const closeAllMenus = () => document.querySelectorAll('.note-wrap.open').forEach(w => w.classList.remove('open'));
+  const openMenu = () => { closeAllMenus(); wrap.classList.add('open'); };
+
+  NOTE_REASONS.forEach(reason => {
+    const opt = el('button', 'note-opt', reason);
+    opt.type = 'button';
+    const pick = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      saveVal(reason);
+      wrap.classList.remove('open');
+    };
+    opt.onmousedown = pick;
+    opt.onclick = pick;
+    menu.appendChild(opt);
+  });
+
+  inp.onclick = e => { e.stopPropagation(); openMenu(); };
+  inp.onfocus = () => openMenu();
+  inp.oninput = () => saveVal(inp.value);
+  inp.onkeydown = e => {
+    if (e.key === 'Enter' || e.key === 'Escape') { wrap.classList.remove('open'); inp.blur(); }
+  };
+  inp.onblur = () => setTimeout(() => wrap.classList.remove('open'), 150);
+
+  caret.onmousedown = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const isOpen = wrap.classList.contains('open');
+    closeAllMenus();
+    if (!isOpen) { wrap.classList.add('open'); inp.focus(); }
+  };
+  caret.onclick = e => e.stopPropagation();
+
+  wrap.append(inp, caret, menu);
+  return wrap;
+}
+
+function renderAgeing() {
+  const cn = $('facilitySelect').value;
+  if ($('ageHubName')) $('ageHubName').textContent = cn || '-';
+  const tb = $('ageBody'); if (!tb) return;
+  tb.innerHTML = '';
+  const data = cn ? buildAgeingData(cn) : { hub: '', total: 0, b2b: [], b2cHvy: [] };
+  const setCnt = (id, n) => { const c = $(id); if (!c) return; c.textContent = n; c.className = 'cnt ' + (n ? 'bad' : 'ok'); };
+  setCnt('ageCount', data.total);
+  setCnt('afAll', data.total);
+  setCnt('afB2b', data.b2b.length);
+  setCnt('afB2cHvy', data.b2cHvy.length);
+  document.querySelectorAll('#ageFilter button').forEach(b => b.classList.toggle('on', b.dataset.af === ageFilter));
+
+  const groups = [];
+  if (ageFilter === 'all' || ageFilter === 'b2b') groups.push({ title: `B2B Ageing (>48 hrs) — ${data.b2b.length}`, items: data.b2b, showPdt: false });
+  if (ageFilter === 'all' || ageFilter === 'b2chvy') {
+    const b2cN = data.b2cHvy.filter(x => x.r.pdtN === 'b2c').length;
+    const hvyN = data.b2cHvy.length - b2cN;
+    groups.push({ title: `B2C + Heavy Ageing (>48 hrs) — ${data.b2cHvy.length} (B2C: ${b2cN}, Heavy: ${hvyN})`, items: data.b2cHvy, showPdt: true });
+  }
+
+  let any = false;
+  groups.forEach(g => {
+    if (!g.items.length) return;
+    any = true;
+    const secTr = el('tr', 'age-sec-row');
+    const secTd = el('td', '', g.title); secTd.colSpan = 6;
+    secTr.appendChild(secTd); tb.appendChild(secTr);
+
+    g.items.forEach(({ r, hrs }) => {
+      const tr = el('tr');
+      const mwnTd = el('td');
+      const chip = el('button', 'mwn-chip', r.mwn);
+      chip.type = 'button'; chip.title = 'Click to copy MWN';
+      chip.onclick = () => copyText(r.mwn, 'Copied MWN: ' + r.mwn);
+      mwnTd.appendChild(chip);
+      if (g.showPdt) mwnTd.appendChild(el('span', 'age-pdt', r.pdt));
+
+      const clTd = el('td', 'age-wrap-txt', r.cl);
+      const nmTd = el('td', 'age-wrap-txt', r.nm || '-');
+      const ageTd = el('td');
+      ageTd.appendChild(el('span', 'age-pill' + (hrs < 72 ? ' mid' : ''), fmtAge(hrs)));
+      const remTd = el('td', 'age-wrap-txt', reasonOf(r));
+      const noteTd = el('td', 'age-note-td');
+      noteTd.appendChild(makeNoteControl(r.mwn));
+
+      tr.append(mwnTd, clTd, nmTd, ageTd, remTd, noteTd);
+      tb.appendChild(tr);
+    });
+  });
+
+  if (!any) {
+    const tr = el('tr'), td = el('td', '', 'No pending shipments ageing more than 48 hours for this hub.');
+    td.colSpan = 6; tr.appendChild(td); tb.appendChild(tr);
+  }
+}
+
+function copyAgeing() {
+  const cn = $('facilitySelect').value;
+  const data = cn ? buildAgeingData(cn) : null;
+  if (!data || !data.total) return toast('No >48 hrs ageing rows to copy.');
+  const items = ageFilter === 'b2b' ? data.b2b : ageFilter === 'b2chvy' ? data.b2cHvy : data.b2b.concat(data.b2cHvy);
+  if (!items.length) return toast('No >48 hrs ageing rows in this filter.');
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const head = ['Product', 'MWN', 'Client', 'Customer Name', 'Ageing', 'Remark', 'Note'];
+  const txtRows = [['cs_sl', data.hub].join('\t'), '', head.join('\t')];
+  const htmlRows = [
+    `<tr><td style="background:#dbeafe;font-weight:bold;border:1px solid #999">cs_sl</td><td colspan="6" style="background:#f8fafc;font-weight:bold;border:1px solid #999">${esc(data.hub)}</td></tr>`,
+    `<tr><td colspan="7">&nbsp;</td></tr>`,
+    `<tr style="background:#dbeafe;font-weight:bold">${head.map(h => `<th style="border:1px solid #999">${esc(h)}</th>`).join('')}</tr>`
+  ];
+  items.forEach(({ r, hrs }) => {
+    const row = [r.pdt, r.mwn, r.cl, r.nm || '-', fmtAge(hrs), reasonOf(r), noteOf(r.mwn).replace(/[\t\r\n]+/g, ' ')];
+    txtRows.push(row.join('\t'));
+    htmlRows.push(`<tr>${row.map(v => `<td style="border:1px solid #999">${esc(v)}</td>`).join('')}</tr>`);
+  });
+  const txt = txtRows.join('\n');
+  const html = `<table style="border-collapse:collapse;font-family:Calibri,Arial;font-size:11pt">${htmlRows.join('')}</table>`;
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([txt], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })])
+      .then(() => toast(`Copied ${items.length} ageing row(s) (paste in Excel)`), () => copyText(txt, `Copied ${items.length} ageing row(s)`));
+  } else copyText(txt, `Copied ${items.length} ageing row(s)`);
+}
+
+function copyAgeingNotes() {
+  const cn = $('facilitySelect').value;
+  const data = cn ? buildAgeingData(cn) : null;
+  if (!data || !data.total) return toast('No ageing rows yet.');
+  const items = ageFilter === 'b2b' ? data.b2b : ageFilter === 'b2chvy' ? data.b2cHvy : data.b2b.concat(data.b2cHvy);
+  const lines = [['Product', 'MWN', 'Client', 'Customer Name', 'Ageing', 'Remark', 'Note'].join('\t')];
+  items.forEach(({ r, hrs }) => {
+    const n = noteOf(r.mwn);
+    if (n) lines.push([r.pdt, r.mwn, r.cl, r.nm || '-', fmtAge(hrs), reasonOf(r), n.replace(/[\t\r\n]+/g, ' ')].join('\t'));
+  });
+  if (lines.length === 1) return toast('No ageing notes added yet.');
+  copyText(lines.join('\n'), `Copied ${lines.length - 1} ageing note(s)`);
+}
+
 function copyAll() {
   const parts = Array.from(document.querySelectorAll('#outputGrid textarea')).map(t => t.value);
   if (!parts.length) return toast('Nothing to copy yet.');
@@ -997,7 +1237,7 @@ const ACTIONS = {
   render: () => renderAll(), hubs: () => populateFacilities(),
   whatsapp: () => copyWhatsApp(), copyAll: () => copyAll(), copyWW: () => copyWWRow(), copyReport: () => copyReport(),
   feExpand: () => feExpandAll(), feCollapse: () => feCollapseAll(), feToggle: () => feToggleAll(),
-  copyFe: () => copyFe(), copyNotes: () => copyNotes(), goFix: () => showTab('fix'),
+  copyFe: () => copyFe(), copyNotes: () => copyNotes(), copyAgeing: () => copyAgeing(), copyAgeingNotes: () => copyAgeingNotes(), goFix: () => showTab('fix'),
   bulk: () => applyBulk(), clear: () => clearFixes(), saveFlags: () => saveFlags(), resetFlags: () => resetFlags()
 };
 document.querySelectorAll('[data-act]').forEach(e => {
