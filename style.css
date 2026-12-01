@@ -318,3 +318,7 @@ html[data-theme=dark] .age-pill { background: #4c1d24; color: #fecaca; }
 html[data-theme=dark] .age-pill.mid { background: #422c0a; color: #fde68a; }
 html[data-theme=dark] .age-pdt { background: #172554; color: #7dd3fc; }
 @media (max-width: 820px) { #p-ageing .age-wrap { overflow-x: auto; } }
+.age-sec-row.excl td { background: #fef3c7; color: #92400e; }
+.age-rem-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700; background: #fef3c7; color: #92400e; vertical-align: middle; }
+html[data-theme=dark] .age-sec-row.excl td { background: #3b2a0c; color: #fde68a; }
+html[data-theme=dark] .age-rem-tag { background: #422c0a; color: #fde68a; }

@@ -1046,8 +1046,9 @@ function copyFe() {
 }
 
 
-// ---- Ageing >48 hrs tab (B2B & B2C + Heavy with Client, Customer Name nm, and Notes) ----
+// ---- Ageing >48 hrs tab (B2B & B2C + Heavy Pending, separated from NTD/Embargo, with Client, Customer Name nm, and Notes) ----
 let ageFilter = 'all';
+const isAgeExcl = r => r.remN !== 'dispatched' && r.remN !== 'pending';
 
 function buildAgeingData(cn) {
   const refMs = (parseInfo && parseInfo.maxRefMs) || Date.now();
@@ -1056,11 +1057,12 @@ function buildAgeingData(cn) {
   hub.forEach(r => {
     if (r.pdtN !== 'b2b' && r.pdtN !== 'b2c' && r.pdtN !== 'heavy') return;
     const hrs = (refMs - r.incMs) / 3600000;
-    if (hrs > 48) all.push({ r, hrs });
+    if (hrs > 48) all.push({ r, hrs, excl: isAgeExcl(r) });
   });
-  const b2b = all.filter(x => x.r.pdtN === 'b2b').sort((a, b) => b.hrs - a.hrs);
-  const b2cHvy = all.filter(x => x.r.pdtN === 'b2c' || x.r.pdtN === 'heavy').sort((a, b) => b.hrs - a.hrs);
-  return { hub: cn, total: all.length, b2b, b2cHvy };
+  const b2b = all.filter(x => !x.excl && x.r.pdtN === 'b2b').sort((a, b) => b.hrs - a.hrs);
+  const b2cHvy = all.filter(x => !x.excl && (x.r.pdtN === 'b2c' || x.r.pdtN === 'heavy')).sort((a, b) => b.hrs - a.hrs);
+  const excl = all.filter(x => x.excl).sort((a, b) => b.hrs - a.hrs);
+  return { hub: cn, total: all.length, pendTotal: b2b.length + b2cHvy.length, b2b, b2cHvy, excl };
 }
 
 function makeNoteControl(mwn, onSave) {
@@ -1126,27 +1128,36 @@ function renderAgeing() {
   if ($('ageHubName')) $('ageHubName').textContent = cn || '-';
   const tb = $('ageBody'); if (!tb) return;
   tb.innerHTML = '';
-  const data = cn ? buildAgeingData(cn) : { hub: '', total: 0, b2b: [], b2cHvy: [] };
+  const data = cn ? buildAgeingData(cn) : { hub: '', total: 0, pendTotal: 0, b2b: [], b2cHvy: [], excl: [] };
   const setCnt = (id, n) => { const c = $(id); if (!c) return; c.textContent = n; c.className = 'cnt ' + (n ? 'bad' : 'ok'); };
-  setCnt('ageCount', data.total);
+  setCnt('ageCount', data.pendTotal);
   setCnt('afAll', data.total);
   setCnt('afB2b', data.b2b.length);
   setCnt('afB2cHvy', data.b2cHvy.length);
+  setCnt('afExcl', data.excl.length);
   document.querySelectorAll('#ageFilter button').forEach(b => b.classList.toggle('on', b.dataset.af === ageFilter));
 
   const groups = [];
-  if (ageFilter === 'all' || ageFilter === 'b2b') groups.push({ title: `B2B Ageing (>48 hrs) — ${data.b2b.length}`, items: data.b2b, showPdt: false });
+  if (ageFilter === 'all' || ageFilter === 'b2b') {
+    groups.push({ title: `B2B Pending (>48 hrs) — ${data.b2b.length}`, items: data.b2b, showPdt: false, isExcl: false });
+  }
   if (ageFilter === 'all' || ageFilter === 'b2chvy') {
     const b2cN = data.b2cHvy.filter(x => x.r.pdtN === 'b2c').length;
     const hvyN = data.b2cHvy.length - b2cN;
-    groups.push({ title: `B2C + Heavy Ageing (>48 hrs) — ${data.b2cHvy.length} (B2C: ${b2cN}, Heavy: ${hvyN})`, items: data.b2cHvy, showPdt: true });
+    groups.push({ title: `B2C + Heavy Pending (>48 hrs) — ${data.b2cHvy.length} (B2C: ${b2cN}, Heavy: ${hvyN})`, items: data.b2cHvy, showPdt: true, isExcl: false });
+  }
+  if (ageFilter === 'all' || ageFilter === 'excl') {
+    const eB2b = data.excl.filter(x => x.r.pdtN === 'b2b').length;
+    const eB2c = data.excl.filter(x => x.r.pdtN === 'b2c').length;
+    const eHvy = data.excl.length - eB2b - eB2c;
+    groups.push({ title: `Excluded (NTD/Embargo) (>48 hrs) — ${data.excl.length} (B2B: ${eB2b}, B2C: ${eB2c}, Heavy: ${eHvy})`, items: data.excl, showPdt: true, isExcl: true });
   }
 
   let any = false;
   groups.forEach(g => {
     if (!g.items.length) return;
     any = true;
-    const secTr = el('tr', 'age-sec-row');
+    const secTr = el('tr', 'age-sec-row' + (g.isExcl ? ' excl' : ''));
     const secTd = el('td', '', g.title); secTd.colSpan = 6;
     secTr.appendChild(secTd); tb.appendChild(secTr);
 
@@ -1163,7 +1174,9 @@ function renderAgeing() {
       const nmTd = el('td', 'age-wrap-txt', r.nm || '-');
       const ageTd = el('td');
       ageTd.appendChild(el('span', 'age-pill' + (hrs < 72 ? ' mid' : ''), fmtAge(hrs)));
-      const remTd = el('td', 'age-wrap-txt', reasonOf(r));
+      const remTd = el('td', 'age-wrap-txt');
+      if (g.isExcl) remTd.appendChild(el('span', 'age-rem-tag', r.rem || 'Excluded'));
+      remTd.appendChild(document.createTextNode(reasonOf(r)));
       const noteTd = el('td', 'age-note-td');
       noteTd.appendChild(makeNoteControl(r.mwn));
 
@@ -1173,27 +1186,35 @@ function renderAgeing() {
   });
 
   if (!any) {
-    const tr = el('tr'), td = el('td', '', 'No pending shipments ageing more than 48 hours for this hub.');
+    const tr = el('tr'), td = el('td', '', 'No shipments ageing more than 48 hours in this section.');
     td.colSpan = 6; tr.appendChild(td); tb.appendChild(tr);
   }
+}
+
+function ageItemsForFilter(data) {
+  if (ageFilter === 'b2b') return data.b2b;
+  if (ageFilter === 'b2chvy') return data.b2cHvy;
+  if (ageFilter === 'excl') return data.excl;
+  return data.b2b.concat(data.b2cHvy, data.excl);
 }
 
 function copyAgeing() {
   const cn = $('facilitySelect').value;
   const data = cn ? buildAgeingData(cn) : null;
   if (!data || !data.total) return toast('No >48 hrs ageing rows to copy.');
-  const items = ageFilter === 'b2b' ? data.b2b : ageFilter === 'b2chvy' ? data.b2cHvy : data.b2b.concat(data.b2cHvy);
+  const items = ageItemsForFilter(data);
   if (!items.length) return toast('No >48 hrs ageing rows in this filter.');
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const head = ['Product', 'MWN', 'Client', 'Customer Name', 'Ageing', 'Remark', 'Note'];
+  const head = ['Bucket', 'Product', 'MWN', 'Client', 'Customer Name', 'Ageing', 'Remark', 'Note'];
   const txtRows = [['cs_sl', data.hub].join('\t'), '', head.join('\t')];
   const htmlRows = [
-    `<tr><td style="background:#dbeafe;font-weight:bold;border:1px solid #999">cs_sl</td><td colspan="6" style="background:#f8fafc;font-weight:bold;border:1px solid #999">${esc(data.hub)}</td></tr>`,
-    `<tr><td colspan="7">&nbsp;</td></tr>`,
+    `<tr><td style="background:#dbeafe;font-weight:bold;border:1px solid #999">cs_sl</td><td colspan="7" style="background:#f8fafc;font-weight:bold;border:1px solid #999">${esc(data.hub)}</td></tr>`,
+    `<tr><td colspan="8">&nbsp;</td></tr>`,
     `<tr style="background:#dbeafe;font-weight:bold">${head.map(h => `<th style="border:1px solid #999">${esc(h)}</th>`).join('')}</tr>`
   ];
-  items.forEach(({ r, hrs }) => {
-    const row = [r.pdt, r.mwn, r.cl, r.nm || '-', fmtAge(hrs), reasonOf(r), noteOf(r.mwn).replace(/[\t\r\n]+/g, ' ')];
+  items.forEach(({ r, hrs, excl }) => {
+    const bucket = excl ? `NTD/Embargo (${r.rem || 'Excluded'})` : 'Pending';
+    const row = [bucket, r.pdt, r.mwn, r.cl, r.nm || '-', fmtAge(hrs), reasonOf(r), noteOf(r.mwn).replace(/[\t\r\n]+/g, ' ')];
     txtRows.push(row.join('\t'));
     htmlRows.push(`<tr>${row.map(v => `<td style="border:1px solid #999">${esc(v)}</td>`).join('')}</tr>`);
   });
@@ -1209,11 +1230,12 @@ function copyAgeingNotes() {
   const cn = $('facilitySelect').value;
   const data = cn ? buildAgeingData(cn) : null;
   if (!data || !data.total) return toast('No ageing rows yet.');
-  const items = ageFilter === 'b2b' ? data.b2b : ageFilter === 'b2chvy' ? data.b2cHvy : data.b2b.concat(data.b2cHvy);
-  const lines = [['Product', 'MWN', 'Client', 'Customer Name', 'Ageing', 'Remark', 'Note'].join('\t')];
-  items.forEach(({ r, hrs }) => {
+  const items = ageItemsForFilter(data);
+  const lines = [['Bucket', 'Product', 'MWN', 'Client', 'Customer Name', 'Ageing', 'Remark', 'Note'].join('\t')];
+  items.forEach(({ r, hrs, excl }) => {
     const n = noteOf(r.mwn);
-    if (n) lines.push([r.pdt, r.mwn, r.cl, r.nm || '-', fmtAge(hrs), reasonOf(r), n.replace(/[\t\r\n]+/g, ' ')].join('\t'));
+    const bucket = excl ? `NTD/Embargo (${r.rem || 'Excluded'})` : 'Pending';
+    if (n) lines.push([bucket, r.pdt, r.mwn, r.cl, r.nm || '-', fmtAge(hrs), reasonOf(r), n.replace(/[\t\r\n]+/g, ' ')].join('\t'));
   });
   if (lines.length === 1) return toast('No ageing notes added yet.');
   copyText(lines.join('\n'), `Copied ${lines.length - 1} ageing note(s)`);

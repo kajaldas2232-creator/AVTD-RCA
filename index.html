@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Delhivery AVTD RCA Generator</title>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <div class="container">
@@ -143,8 +143,9 @@
         <div class="fix-filter-bar">
           <div class="fix-pills" id="ageFilter">
             <button type="button" data-af="all" class="on">All &gt;48h <span class="cnt ok" id="afAll">0</span></button>
-            <button type="button" data-af="b2b">B2B <span class="cnt ok" id="afB2b">0</span></button>
-            <button type="button" data-af="b2chvy">B2C + Heavy <span class="cnt ok" id="afB2cHvy">0</span></button>
+            <button type="button" data-af="b2b">B2B Pending <span class="cnt ok" id="afB2b">0</span></button>
+            <button type="button" data-af="b2chvy">B2C + Heavy Pending <span class="cnt ok" id="afB2cHvy">0</span></button>
+            <button type="button" data-af="excl">NTD/Embargo <span class="cnt ok" id="afExcl">0</span></button>
           </div>
         </div>
         <div class="table-wrap age-wrap"><table class="age-tbl">
@@ -167,6 +168,6 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=17" defer></script>
+<script src="app.js?v=18" defer></script>
 </body>
 </html>
