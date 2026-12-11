@@ -265,14 +265,16 @@ function pctOf(num, den) {
   return p + '%';
 }
 
-function formatPendingList(items, groupByClient) {
+function formatPendingList(items, groupByClient, mwnOnly) {
   const byNsl = Object.create(null);
   items.forEach(r => { const k = reasonOf(r); (byNsl[k] = byNsl[k] || []).push(r); });
   const reasons = Object.entries(byNsl).sort((a, b) => b[1].length - a[1].length);
   const lines = [];
   reasons.forEach(([reason, list]) => {
     lines.push('', `>>${reason} - ${list.length}`);
-    if (groupByClient) {
+    if (mwnOnly) {
+      list.forEach(r => lines.push(r.mwn));
+    } else if (groupByClient) {
       const byClient = Object.create(null);
       list.forEach(r => { (byClient[r.cl] = byClient[r.cl] || []).push(r); });
       Object.entries(byClient).forEach(([client, cList]) => {
@@ -286,17 +288,17 @@ function formatPendingList(items, groupByClient) {
   return lines.join('\n');
 }
 
-function buildAVTDSection(title, subRows, groupByClient, showExcl) {
+function buildAVTDSection(title, subRows, groupByClient, showExcl, mwnOnly) {
   const disp = subRows.filter(r => r.remN === 'dispatched');
   const pend = subRows.filter(r => r.remN === 'pending');
   const excl = subRows.filter(r => r.remN !== 'dispatched' && r.remN !== 'pending');
   const base = disp.length + pend.length;
   const pct = pctOf(disp.length, base);
   const out = [`Count - ${base}`, `Dispatched - ${disp.length}`, `Pending - ${pend.length}`];
-  if (pend.length) out.push(formatPendingList(pend, groupByClient));
+  if (pend.length) out.push(formatPendingList(pend, groupByClient, mwnOnly));
   if (showExcl && excl.length) {
     out.push('', `[Excluded from AVTD Count - ${excl.length}]`);
-    excl.forEach(r => out.push(`${r.mwn} - ${r.cl} (${r.rem || 'No status'}: ${r.nsl})`));
+    excl.forEach(r => out.push(mwnOnly ? `${r.mwn} (${r.rem || 'No status'}: ${r.nsl})` : `${r.mwn} - ${r.cl} (${r.rem || 'No status'}: ${r.nsl})`));
   }
   return { title, pct, text: out.join('\n') };
 }
@@ -349,17 +351,17 @@ function buildAgeingSection(lm, groupByClient) {
 }
 
 
-function buildDelSection(title, subRows, isRvp, groupByClient) {
+function buildDelSection(title, subRows, isRvp, groupByClient, mwnOnly) {
   const disp = subRows.filter(r => r.remN === 'dispatched');
   const done = r => isRvp ? r.ssN === 'intransit' : r.ssN === 'delivered';
   const deliv = disp.filter(done), pend = disp.filter(r => !done(r));
   const pct = pctOf(deliv.length, disp.length);
   const out = [`Dispatched - ${disp.length}`, `${isRvp ? 'Picked Up' : 'Delivered'} - ${deliv.length}`, `Pending - ${pend.length}`];
-  if (pend.length) out.push(formatPendingList(pend, groupByClient));
+  if (pend.length) out.push(formatPendingList(pend, groupByClient, mwnOnly));
   return { title, pct, text: out.join('\n') };
 }
 
-function buildHeavyDelSection(title, subRows, groupByClient) {
+function buildHeavyDelSection(title, subRows, groupByClient, mwnOnly) {
   const disp = subRows.filter(r => r.remN === 'dispatched');
   const deliv = disp.filter(r => r.ssN === 'delivered');
   const pend = disp.filter(r => r.ssN !== 'delivered');
@@ -370,24 +372,26 @@ function buildHeavyDelSection(title, subRows, groupByClient) {
     const prePend = pend.filter(r => r.ptN === 'prepaid');
     const otherPend = pend.filter(r => r.ptN !== 'cod' && r.ptN !== 'prepaid');
     if (codPend.length) {
-      out.push('', `=== COD Pending - ${codPend.length} ===`, formatPendingList(codPend, groupByClient).replace(/^\n/, ''));
+      out.push('', `=== COD Pending - ${codPend.length} ===`, formatPendingList(codPend, groupByClient, mwnOnly).replace(/^\n/, ''));
     }
     if (prePend.length) {
-      out.push('', `=== Pre-paid Pending - ${prePend.length} ===`, formatPendingList(prePend, groupByClient).replace(/^\n/, ''));
+      out.push('', `=== Pre-paid Pending - ${prePend.length} ===`, formatPendingList(prePend, groupByClient, mwnOnly).replace(/^\n/, ''));
     }
     if (otherPend.length) {
-      out.push('', `=== Other Pending - ${otherPend.length} ===`, formatPendingList(otherPend, groupByClient).replace(/^\n/, ''));
+      out.push('', `=== Other Pending - ${otherPend.length} ===`, formatPendingList(otherPend, groupByClient, mwnOnly).replace(/^\n/, ''));
     }
   }
   return { title, pct, text: out.join('\n') };
 }
 
-function buildHapci(hub, groupByClient) {
+function buildHapci(hub, groupByClient, mwnOnly) {
   const hp = hub.filter(r => r.nslN.startsWith('holdasperclient'));
   const out = [`Count - ${hp.length}`];
   if (hp.length) {
     out.push('');
-    if (groupByClient) {
+    if (mwnOnly) {
+      hp.forEach(r => out.push(r.mwn));
+    } else if (groupByClient) {
       const byClient = Object.create(null);
       hp.forEach(r => { (byClient[r.cl] = byClient[r.cl] || []).push(r); });
       Object.entries(byClient).sort((a, b) => b[1].length - a[1].length).forEach(([c, l]) => { out.push(`${c} - ${l.length}`); l.forEach(r => out.push(r.mwn)); });
@@ -396,7 +400,7 @@ function buildHapci(hub, groupByClient) {
   return { title: 'HAPCI (Hold as per client instruction)', pct: String(hp.length), text: out.join('\n') };
 }
 
-function buildRvpDelSection(rvp, groupByClient) {
+function buildRvpDelSection(rvp, groupByClient, mwnOnly) {
   const disp = rvp.filter(r => r.remN === 'dispatched');
   const picked = disp.filter(r => r.ssN === 'intransit'), notPicked = disp.filter(r => r.ssN !== 'intransit');
   const cancel = rvp.filter(r => r.remN === 'clientconsigneeissue');   // shown as "Cancel" and counted in Total, like the sheet
@@ -404,7 +408,7 @@ function buildRvpDelSection(rvp, groupByClient) {
   const pct = pctOf(picked.length, total);
   const title = 'RVP Delivery SL (% Closed)';
   const out = [`Total - ${total}`, `Picked - ${picked.length}`, `Not pick - ${notPicked.length}`, `Cancel - ${cancel.length}`];
-  if (notPicked.length) out.push(formatPendingList(notPicked, groupByClient));
+  if (notPicked.length) out.push(formatPendingList(notPicked, groupByClient, mwnOnly));
   return { title, pct, text: out.join('\n') };
 }
 
@@ -638,7 +642,11 @@ function copyWhatsApp() {
 function renderAll() {
   const cn = $('facilitySelect').value;
   if (cn) { try { localStorage.setItem('avtdHub', cn); } catch (e) {} }
-  const gbc = $('groupClient').checked, showEx = $('showExcl').checked;
+  const gbc = $('groupClient').checked, showEx = $('showExcl').checked, mwnOnly = !!($('mwnOnly') && $('mwnOnly').checked);
+  if ($('groupClient')) {
+    $('groupClient').disabled = mwnOnly;
+    if ($('groupClient').parentElement) $('groupClient').parentElement.classList.toggle('dim', mwnOnly);
+  }
   const hub = rows.filter(r => r.cn === cn);
   const lm = hub.filter(r => r.catN === 'lmforward'), rvp = hub.filter(r => r.catN === 'rvp');
   // The sheet's B2C/Heavy AVTD counts also include RVP rows of that product (e.g. 147 = 145 LM + 2 RVP). Delivery sections stay LM-only.
@@ -647,16 +655,16 @@ function renderAll() {
   const b2c = by(lm, 'b2c'), b2b = by(lm, 'b2b'), heavy = by(lm, 'heavy');
 
   const S = {
-    b2c: buildAVTDSection('B2C AVTD SL (% LR Dispatched)', by(pool, 'b2c'), gbc, showEx),
-    b2b: buildAVTDSection('B2B AVTD SL (% LR Dispatched)', by(pool, 'b2b'), gbc, showEx),
-    hvy: buildAVTDSection('Heavy AVTD SL (% LR Dispatched)', by(pool, 'heavy'), gbc, showEx),
-    hapci: buildHapci(hub, gbc),
-    rvp: buildAVTDSection('RVP AVTD SL (% Dispatched)', rvp, gbc, showEx),
-    dB2b: buildDelSection('% Delivered of Dispatch (B2B)', b2b, false, gbc),
-    dHvy: buildHeavyDelSection('% Closed of Dispatch (Heavy)', heavy, gbc),
-    dPre: buildDelSection('% Delivered of Dispatch (Pre-paid B2C)', b2c.filter(r => r.ptN === 'prepaid'), false, gbc),
-    dCod: buildDelSection('% Delivered of Dispatch (COD B2C)', b2c.filter(r => r.ptN === 'cod'), false, gbc),
-    dRvp: buildRvpDelSection(rvp, gbc)
+    b2c: buildAVTDSection('B2C AVTD SL (% LR Dispatched)', by(pool, 'b2c'), gbc, showEx, mwnOnly),
+    b2b: buildAVTDSection('B2B AVTD SL (% LR Dispatched)', by(pool, 'b2b'), gbc, showEx, mwnOnly),
+    hvy: buildAVTDSection('Heavy AVTD SL (% LR Dispatched)', by(pool, 'heavy'), gbc, showEx, mwnOnly),
+    hapci: buildHapci(hub, gbc, mwnOnly),
+    rvp: buildAVTDSection('RVP AVTD SL (% Dispatched)', rvp, gbc, showEx, mwnOnly),
+    dB2b: buildDelSection('% Delivered of Dispatch (B2B)', b2b, false, gbc, mwnOnly),
+    dHvy: buildHeavyDelSection('% Closed of Dispatch (Heavy)', heavy, gbc, mwnOnly),
+    dPre: buildDelSection('% Delivered of Dispatch (Pre-paid B2C)', b2c.filter(r => r.ptN === 'prepaid'), false, gbc, mwnOnly),
+    dCod: buildDelSection('% Delivered of Dispatch (COD B2C)', b2c.filter(r => r.ptN === 'cod'), false, gbc, mwnOnly),
+    dRvp: buildRvpDelSection(rvp, gbc, mwnOnly)
   };
   // Cards follow the order of your LM sheet.
   const sections = [S.b2c, S.b2b, S.hvy, S.hapci, S.rvp, S.dB2b, S.dHvy, S.dPre, S.dCod, S.dRvp].filter(Boolean);

@@ -326,3 +326,4 @@ html[data-theme=dark] .age-rem-tag { background: #422c0a; color: #fde68a; }
 .fix-sep { width: 1px; height: 22px; background: #cbd5e1; display: inline-block; }
 html[data-theme=dark] .fix-sep { background: #2a3555; }
 @media (max-width: 600px) { .fix-sep { display: none; } }
+.chk-group label.dim { opacity: .5; }
