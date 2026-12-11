@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Delhivery AVTD RCA Generator</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <div class="container">
@@ -85,10 +85,19 @@
       <div class="panel">
         <p class="hint">Fix flagged remarks for both <strong>AVTD SL</strong> (pending dispatch) and <strong>Delivery</strong> (pending delivery). Press Enter to apply—replaces the system remark in RCA cards &amp; FE-wise Report.</p>
         <div class="fix-filter-bar">
-          <div class="fix-pills" id="fixFilter">
-            <button type="button" data-ff="all" class="on">All <span class="cnt ok" id="ffAll">0</span></button>
-            <button type="button" data-ff="avtd">AVTD SL <span class="cnt ok" id="ffAvtd">0</span></button>
-            <button type="button" data-ff="del">Delivery <span class="cnt ok" id="ffDel">0</span></button>
+          <div class="fix-filter-groups">
+            <div class="fix-pills" id="fixFilter">
+              <button type="button" data-ff="all" class="on">All <span class="cnt ok" id="ffAll">0</span></button>
+              <button type="button" data-ff="avtd">AVTD SL <span class="cnt ok" id="ffAvtd">0</span></button>
+              <button type="button" data-ff="del">Delivery <span class="cnt ok" id="ffDel">0</span></button>
+            </div>
+            <span class="fix-sep" aria-hidden="true"></span>
+            <div class="fix-pills" id="fixPdtFilter">
+              <button type="button" data-fp="all" class="on">All Products <span class="cnt ok" id="fpAll">0</span></button>
+              <button type="button" data-fp="b2b">B2B <span class="cnt ok" id="fpB2b">0</span></button>
+              <button type="button" data-fp="b2c">B2C <span class="cnt ok" id="fpB2c">0</span></button>
+              <button type="button" data-fp="heavy">Heavy <span class="cnt ok" id="fpHeavy">0</span></button>
+            </div>
           </div>
           <label class="fix-all-chk"><input type="checkbox" id="fixShowAll" data-act="render"> Show all pending (not just flagged)</label>
         </div>
@@ -168,6 +177,6 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=18" defer></script>
+<script src="app.js?v=19" defer></script>
 </body>
 </html>

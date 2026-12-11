@@ -359,6 +359,29 @@ function buildDelSection(title, subRows, isRvp, groupByClient) {
   return { title, pct, text: out.join('\n') };
 }
 
+function buildHeavyDelSection(title, subRows, groupByClient) {
+  const disp = subRows.filter(r => r.remN === 'dispatched');
+  const deliv = disp.filter(r => r.ssN === 'delivered');
+  const pend = disp.filter(r => r.ssN !== 'delivered');
+  const pct = pctOf(deliv.length, disp.length);
+  const out = [`Dispatched - ${disp.length}`, `Delivered - ${deliv.length}`, `Pending - ${pend.length}`];
+  if (pend.length) {
+    const codPend = pend.filter(r => r.ptN === 'cod');
+    const prePend = pend.filter(r => r.ptN === 'prepaid');
+    const otherPend = pend.filter(r => r.ptN !== 'cod' && r.ptN !== 'prepaid');
+    if (codPend.length) {
+      out.push('', `=== COD Pending - ${codPend.length} ===`, formatPendingList(codPend, groupByClient).replace(/^\n/, ''));
+    }
+    if (prePend.length) {
+      out.push('', `=== Pre-paid Pending - ${prePend.length} ===`, formatPendingList(prePend, groupByClient).replace(/^\n/, ''));
+    }
+    if (otherPend.length) {
+      out.push('', `=== Other Pending - ${otherPend.length} ===`, formatPendingList(otherPend, groupByClient).replace(/^\n/, ''));
+    }
+  }
+  return { title, pct, text: out.join('\n') };
+}
+
 function buildHapci(hub, groupByClient) {
   const hp = hub.filter(r => r.nslN.startsWith('holdasperclient'));
   const out = [`Count - ${hp.length}`];
@@ -424,7 +447,7 @@ let flagged = (() => { try { const s = JSON.parse(store.get('avtdFlaggedV2', 'nu
 const isFlagged = r => flagged.some(f => norm(f) === norm(r.nsl));
 const TOP_REASONS_DEL = ['Consignee Unavailable', 'Delivery Rescheduled by Customer', 'Consignee refused to accept', 'Not attempted'];
 const TOP_REASONS_AVTD = ['Manpower Shortage', 'Not attempted', 'Space issue at CX end', 'Open body vehicle required'];
-let fixFilter = 'all';
+let fixFilter = 'all', fixPdtFilter = 'all';
 const fk = r => r.catN + '|' + r.mwn;   // LM and RVP rows with the same MWN keep separate reasons
 const reasonOf = r => fixes[fk(r)] || r.nsl;   // typed reason wins over the system remark
 const saveFixes = () => store.set(fileKey, JSON.stringify(fixes));
@@ -444,10 +467,10 @@ function hubPend(h) {
 }
 const segOf = r => (r.catN === 'rvp' ? 'RVP ' : '') + r.pdt + (isAvtdPend(r) ? ' AVTD SL' : ' Delivery');
 
+const matchStageFilter = r => fixFilter === 'avtd' ? isAvtdPend(r) : fixFilter === 'del' ? !isAvtdPend(r) : true;
+const matchPdtFilter = r => fixPdtFilter === 'all' ? true : r.pdtN === fixPdtFilter;
 function matchFixFilter(r) {
-  if (fixFilter === 'avtd') return isAvtdPend(r);
-  if (fixFilter === 'del') return !isAvtdPend(r);
-  return true;
+  return matchStageFilter(r) && matchPdtFilter(r);
 }
 
 function renderFix(hubRows) {
@@ -478,6 +501,13 @@ function renderFix(hubRows) {
   Array.from(sug).sort().forEach(s => { const o = el('option'); o.value = s; dl.appendChild(o); });
 
   const showAll = $('fixShowAll') && $('fixShowAll').checked;
+  const stageTodo = (showAll ? pend.filter(r => !fixes[fk(r)]) : allTodo).filter(matchStageFilter);
+  setCnt('fpAll', stageTodo.length);
+  setCnt('fpB2b', stageTodo.filter(r => r.pdtN === 'b2b').length);
+  setCnt('fpB2c', stageTodo.filter(r => r.pdtN === 'b2c').length);
+  setCnt('fpHeavy', stageTodo.filter(r => r.pdtN === 'heavy').length);
+  document.querySelectorAll('#fixPdtFilter button').forEach(b => b.classList.toggle('on', b.dataset.fp === fixPdtFilter));
+
   const scopedPend = pend.filter(matchFixFilter);
   const todo = showAll
     ? scopedPend.filter(r => !fixes[fk(r)])
@@ -510,7 +540,9 @@ function renderFix(hubRows) {
     tb.appendChild(tr);
   });
   if (!tb.children.length) {
-    const msg = fixFilter === 'avtd' ? 'No flagged AVTD SL pending AWBs for this hub.' : fixFilter === 'del' ? 'No flagged Delivery pending AWBs for this hub.' : 'No flagged pending AWBs for this hub.';
+    const pdtLabel = fixPdtFilter === 'all' ? '' : ' ' + fixPdtFilter.toUpperCase();
+    const stageLabel = fixFilter === 'avtd' ? ' AVTD SL' : fixFilter === 'del' ? ' Delivery' : '';
+    const msg = `No ${showAll ? '' : 'flagged '}${pdtLabel.trim() ? pdtLabel.trim() + ' ' : ''}${stageLabel.trim() ? stageLabel.trim() + ' ' : ''}pending AWBs for this hub.`;
     const tr = el('tr'), td = el('td', '', msg); td.colSpan = 6; tr.appendChild(td); tb.appendChild(tr);
   }
   if (document.activeElement !== $('flagBox')) $('flagBox').value = flagged.join('\n');
@@ -552,6 +584,7 @@ function showTab(t) {
 }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
 $('fixFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixFilter = b.dataset.ff; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
+$('fixPdtFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixPdtFilter = b.dataset.fp; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
 $('ageFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ageFilter = b.dataset.af; renderAgeing(); } });
 
 function setTheme(t) {
@@ -620,7 +653,7 @@ function renderAll() {
     hapci: buildHapci(hub, gbc),
     rvp: buildAVTDSection('RVP AVTD SL (% Dispatched)', rvp, gbc, showEx),
     dB2b: buildDelSection('% Delivered of Dispatch (B2B)', b2b, false, gbc),
-    dHvy: buildDelSection('% Closed of Dispatch (Heavy)', heavy, false, gbc),
+    dHvy: buildHeavyDelSection('% Closed of Dispatch (Heavy)', heavy, gbc),
     dPre: buildDelSection('% Delivered of Dispatch (Pre-paid B2C)', b2c.filter(r => r.ptN === 'prepaid'), false, gbc),
     dCod: buildDelSection('% Delivered of Dispatch (COD B2C)', b2c.filter(r => r.ptN === 'cod'), false, gbc),
     dRvp: buildRvpDelSection(rvp, gbc)
