@@ -333,3 +333,5 @@ html[data-theme=dark] .rep-tot td { background: #1e2946; border-top-color: #3b82
 .copy-wa { background: #25d366; }
 .copy-wa:hover { background: #1da851; }
 .sr-file { position: fixed; top: -100px; left: -100px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.rep-wa-box { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-family: Consolas, monospace; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; color: #0f172a; }
+html[data-theme=dark] .rep-wa-box { background: #0e1424; border-color: #2a3555; color: #e2e8f0; }

@@ -848,19 +848,14 @@ function countReportHTML(cr) {
 }
 function countReportWhatsApp(cr) {
   const o = cr.overall;
-  const lines = [
-    `*AVTD Count Report - ${cr.hub}*`,
-    `Gross AVTD - ${o.gross}`,
-    `Excluded (NTD/Embargo) - ${o.excl}`,
-    `Net AVTD - ${o.net}`,
-    `Dispatch - ${o.disp}`,
-    `Pending - ${o.pend}`,
-    `AVTD % - ${o.pct}`,
-    '',
-    '*Product-wise:*'
-  ];
-  cr.items.forEach(x => lines.push(`${x.name}: Gross ${x.gross} | Net ${x.net} | Disp ${x.disp} | Pend ${x.pend} (${x.pct})`));
-  return lines.join('\n');
+  return [
+    `AVTD Report:${cr.hub}`,
+    `Gross AVTD-${o.gross}`,
+    `Net AVTD-${o.net}`,
+    `Dispatch-${o.disp}`,
+    `Pending-${o.pend}`,
+    `AVTD %- ${o.pct}`
+  ].join('\n');
 }
 function copyCountReportObj(cr, label) {
   const txt = countReportText(cr), html = countReportHTML(cr);
@@ -901,8 +896,9 @@ function renderCountReportCard(panel, heading, cr, label) {
   };
   cr.items.forEach(x => addRow(x, false));
   addRow(cr.overall, true);
+  const waBox = el('pre', 'rep-wa-box', countReportWhatsApp(cr));
   const w = el('div', 'table-wrap'); w.appendChild(tbl);
-  panel.append(head, w);
+  panel.append(head, waBox, w);
 }
 function renderReport() {
   const p = $('reportPanel'), ap = $('allHubsReportPanel');
