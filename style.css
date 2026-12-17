@@ -327,3 +327,8 @@ html[data-theme=dark] .age-rem-tag { background: #422c0a; color: #fde68a; }
 html[data-theme=dark] .fix-sep { background: #2a3555; }
 @media (max-width: 600px) { .fix-sep { display: none; } }
 .chk-group label.dim { opacity: .5; }
+.rep-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.rep-tot td { font-weight: 800; background: #eff6ff; border-top: 2px solid #93c5fd; }
+html[data-theme=dark] .rep-tot td { background: #1e2946; border-top-color: #3b82f6; color: #fff; }
+.copy-wa { background: #25d366; }
+.copy-wa:hover { background: #1da851; }

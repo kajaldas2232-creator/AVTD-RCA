@@ -451,7 +451,7 @@ let flagged = (() => { try { const s = JSON.parse(store.get('avtdFlaggedV2', 'nu
 const isFlagged = r => flagged.some(f => norm(f) === norm(r.nsl));
 const TOP_REASONS_DEL = ['Consignee Unavailable', 'Delivery Rescheduled by Customer', 'Consignee refused to accept', 'Not attempted'];
 const TOP_REASONS_AVTD = ['Manpower Shortage', 'Not attempted', 'Space issue at CX end', 'Open body vehicle required'];
-let fixFilter = 'all', fixPdtFilter = 'all';
+let fixFilter = 'all', fixPdtFilter = 'all', fixPtFilter = 'all';
 const fk = r => r.catN + '|' + r.mwn;   // LM and RVP rows with the same MWN keep separate reasons
 const reasonOf = r => fixes[fk(r)] || r.nsl;   // typed reason wins over the system remark
 const saveFixes = () => store.set(fileKey, JSON.stringify(fixes));
@@ -469,12 +469,21 @@ function hubPend(h) {
   rv.filter(r => r.remN === 'dispatched' && r.ssN !== 'intransit').forEach(r => set.add(r));
   return Array.from(set);
 }
-const segOf = r => (r.catN === 'rvp' ? 'RVP ' : '') + r.pdt + (isAvtdPend(r) ? ' AVTD SL' : ' Delivery');
+const ptLabel = r => r.ptN === 'cod' ? 'COD' : r.ptN === 'prepaid' ? 'Pre-paid' : (r.pt || '');
+const segOf = r => {
+  const base = (r.catN === 'rvp' ? 'RVP ' : '') + r.pdt + (isAvtdPend(r) ? ' AVTD SL' : ' Delivery');
+  if (!isAvtdPend(r) && r.catN !== 'rvp' && (r.pdtN === 'b2c' || r.pdtN === 'heavy')) {
+    const pt = ptLabel(r);
+    if (pt) return `${base} (${pt})`;
+  }
+  return base;
+};
 
 const matchStageFilter = r => fixFilter === 'avtd' ? isAvtdPend(r) : fixFilter === 'del' ? !isAvtdPend(r) : true;
 const matchPdtFilter = r => fixPdtFilter === 'all' ? true : r.pdtN === fixPdtFilter;
+const matchPtFilter = r => fixPtFilter === 'all' ? true : r.ptN === fixPtFilter;
 function matchFixFilter(r) {
-  return matchStageFilter(r) && matchPdtFilter(r);
+  return matchStageFilter(r) && matchPdtFilter(r) && matchPtFilter(r);
 }
 
 function renderFix(hubRows) {
@@ -512,6 +521,16 @@ function renderFix(hubRows) {
   setCnt('fpHeavy', stageTodo.filter(r => r.pdtN === 'heavy').length);
   document.querySelectorAll('#fixPdtFilter button').forEach(b => b.classList.toggle('on', b.dataset.fp === fixPdtFilter));
 
+  const showPtBar = fixFilter !== 'avtd' && (fixPdtFilter === 'all' || fixPdtFilter === 'b2c' || fixPdtFilter === 'heavy');
+  if (!showPtBar) fixPtFilter = 'all';
+  if ($('fixPtFilter')) $('fixPtFilter').style.display = showPtBar ? '' : 'none';
+  if ($('fixPtSep')) $('fixPtSep').style.display = showPtBar ? '' : 'none';
+  const stagePdtTodo = stageTodo.filter(matchPdtFilter);
+  setCnt('fptAll', stagePdtTodo.length);
+  setCnt('fptCod', stagePdtTodo.filter(r => r.ptN === 'cod').length);
+  setCnt('fptPre', stagePdtTodo.filter(r => r.ptN === 'prepaid').length);
+  document.querySelectorAll('#fixPtFilter button').forEach(b => b.classList.toggle('on', b.dataset.fpt === fixPtFilter));
+
   const scopedPend = pend.filter(matchFixFilter);
   const todo = showAll
     ? scopedPend.filter(r => !fixes[fk(r)])
@@ -544,9 +563,10 @@ function renderFix(hubRows) {
     tb.appendChild(tr);
   });
   if (!tb.children.length) {
-    const pdtLabel = fixPdtFilter === 'all' ? '' : ' ' + fixPdtFilter.toUpperCase();
-    const stageLabel = fixFilter === 'avtd' ? ' AVTD SL' : fixFilter === 'del' ? ' Delivery' : '';
-    const msg = `No ${showAll ? '' : 'flagged '}${pdtLabel.trim() ? pdtLabel.trim() + ' ' : ''}${stageLabel.trim() ? stageLabel.trim() + ' ' : ''}pending AWBs for this hub.`;
+    const pdtLabel = fixPdtFilter === 'all' ? '' : fixPdtFilter.toUpperCase() + ' ';
+    const ptTxt = fixPtFilter === 'cod' ? 'COD ' : fixPtFilter === 'prepaid' ? 'Pre-paid ' : '';
+    const stageLabel = fixFilter === 'avtd' ? 'AVTD SL ' : fixFilter === 'del' ? 'Delivery ' : '';
+    const msg = `No ${showAll ? '' : 'flagged '}${pdtLabel}${ptTxt}${stageLabel}pending AWBs for this hub.`;
     const tr = el('tr'), td = el('td', '', msg); td.colSpan = 6; tr.appendChild(td); tb.appendChild(tr);
   }
   if (document.activeElement !== $('flagBox')) $('flagBox').value = flagged.join('\n');
@@ -589,6 +609,7 @@ function showTab(t) {
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
 $('fixFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixFilter = b.dataset.ff; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
 $('fixPdtFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixPdtFilter = b.dataset.fp; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
+$('fixPtFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixPtFilter = b.dataset.fpt; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
 $('ageFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ageFilter = b.dataset.af; renderAgeing(); } });
 
 function setTheme(t) {
@@ -781,14 +802,128 @@ function copyReportObj(rp, label) {
       .then(() => toast(`${label} copied (paste in Excel / WhatsApp)`), () => copyText(txt, `${label} copied`));
   } else copyText(txt, `${label} copied`);
 }
+function buildCountReportFromRows(label, subRows) {
+  const lm = subRows.filter(r => r.catN === 'lmforward'), rv = subRows.filter(r => r.catN === 'rvp');
+  const pool = $('rvpInPdt').checked ? lm.concat(rv) : lm;
+  const by = (s, p) => s.filter(r => r.pdtN === p);
+  const calc = (name, arr) => {
+    const gross = arr.length;
+    const disp = arr.filter(r => r.remN === 'dispatched').length;
+    const pend = arr.filter(r => r.remN === 'pending').length;
+    const net = disp + pend;
+    const excl = gross - net;
+    return { name, gross, excl, net, disp, pend, pct: pctOf(disp, net) };
+  };
+  const mapped = subRows.filter(r => r.catN === 'rvp' || (r.catN === 'lmforward' && ['b2c', 'b2b', 'heavy'].includes(r.pdtN)));
+  const items = [
+    calc('B2C', by(pool, 'b2c')),
+    calc('B2B', by(pool, 'b2b')),
+    calc('Heavy', by(pool, 'heavy')),
+    calc('RVP', rv)
+  ];
+  const overall = calc('Overall', mapped);
+  return { hub: label, items, overall };
+}
+function buildCountReport(cn) {
+  return buildCountReportFromRows(cn.split(' (')[0], rows.filter(r => r.cn === cn));
+}
+function buildAllHubsCountReport() {
+  const hubList = Array.from($('facilitySelect').options).map(o => o.value);
+  const hubSet = new Set(hubList);
+  const scopeRows = hubSet.size ? rows.filter(r => hubSet.has(r.cn)) : rows;
+  const label = $('neOnly').checked ? `All NE Hubs (${hubSet.size})` : `All Hubs (${hubSet.size})`;
+  return buildCountReportFromRows(label, scopeRows);
+}
+function countReportText(cr) {
+  const cols = ['Category', 'Gross AVTD', 'Excluded', 'Net AVTD', 'Dispatch', 'Pending', 'AVTD %'];
+  const fmt = x => [x.name, x.gross, x.excl, x.net, x.disp, x.pend, x.pct].join('	');
+  return ['Hub Name :	' + cr.hub, '', cols.join('	'), ...cr.items.map(fmt), fmt(cr.overall)].join('
+');
+}
+function countReportHTML(cr) {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const cols = ['Category', 'Gross AVTD', 'Excluded', 'Net AVTD', 'Dispatch', 'Pending', 'AVTD %'];
+  const rw = (x, bold) => `<tr${bold ? ' style="background:#dde1f3;font-weight:bold"' : ''}><td>${esc(x.name)}</td><td style="text-align:right">${x.gross}</td><td style="text-align:right">${x.excl}</td><td style="text-align:right;font-weight:bold">${x.net}</td><td style="text-align:right">${x.disp}</td><td style="text-align:right">${x.pend}</td><td style="text-align:right;font-weight:bold">${esc(x.pct)}</td></tr>`;
+  return `<table style="border-collapse:collapse;font-family:Calibri,Arial;font-size:11pt"><tr><td style="font-weight:bold">Hub Name :</td><td colspan="6" style="font-weight:bold">${esc(cr.hub)}</td></tr><tr><td colspan="7">&nbsp;</td></tr><tr style="background:#dde1f3;font-weight:bold">${cols.map((c, i) => `<th style="border:1px solid #999;text-align:${i ? 'right' : 'left'}">${esc(c)}</th>`).join('')}</tr>${cr.items.map(x => rw(x, false)).join('')}${rw(cr.overall, true)}</table>`;
+}
+function countReportWhatsApp(cr) {
+  const o = cr.overall;
+  const lines = [
+    `*AVTD Count Report - ${cr.hub}*`,
+    `Gross AVTD - ${o.gross}`,
+    `Excluded (NTD/Embargo) - ${o.excl}`,
+    `Net AVTD - ${o.net}`,
+    `Dispatch - ${o.disp}`,
+    `Pending - ${o.pend}`,
+    `AVTD % - ${o.pct}`,
+    '',
+    '*Product-wise:*'
+  ];
+  cr.items.forEach(x => lines.push(`${x.name}: Gross ${x.gross} | Net ${x.net} | Disp ${x.disp} | Pend ${x.pend} (${x.pct})`));
+  return lines.join('
+');
+}
+function copyCountReportObj(cr, label) {
+  const txt = countReportText(cr), html = countReportHTML(cr);
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([txt], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })])
+      .then(() => toast(`${label} copied (paste in Excel)`), () => copyText(txt, `${label} copied`));
+  } else copyText(txt, `${label} copied`);
+}
+function renderCountReportCard(panel, heading, cr, label) {
+  panel.innerHTML = '';
+  const head = el('div', 'alertbar'); head.style.marginBottom = '8px';
+  head.append(el('strong', '', heading));
+  const btns = el('div', 'rep-btns');
+  const bWa = el('button', 'copy-btn copy-wa', 'Copy WhatsApp'); bWa.type = 'button';
+  bWa.onclick = () => copyText(countReportWhatsApp(cr), `${label} WhatsApp summary copied`);
+  const bEx = el('button', 'copy-btn', 'Copy Table'); bEx.type = 'button';
+  bEx.onclick = () => copyCountReportObj(cr, label);
+  btns.append(bWa, bEx);
+  head.appendChild(btns);
+  const tbl = el('table');
+  const thTr = el('tr');
+  ['Category', 'Gross AVTD', 'Excluded', 'Net AVTD', 'Dispatch', 'Pending', 'AVTD %'].forEach((h, i) => {
+    const th = el('th', i ? 'rep-val' : '', h); thTr.appendChild(th);
+  });
+  tbl.appendChild(thTr);
+  const addRow = (x, isTot) => {
+    const tr = el('tr', isTot ? 'rep-tot' : '');
+    tr.append(
+      el('td', '', x.name),
+      el('td', 'rep-val', String(x.gross)),
+      el('td', 'rep-val', String(x.excl)),
+      el('td', 'rep-val', String(x.net)),
+      el('td', 'rep-val', String(x.disp)),
+      el('td', 'rep-val', String(x.pend)),
+      el('td', 'rep-val', x.pct)
+    );
+    tbl.appendChild(tr);
+  };
+  cr.items.forEach(x => addRow(x, false));
+  addRow(cr.overall, true);
+  const w = el('div', 'table-wrap'); w.appendChild(tbl);
+  panel.append(head, w);
+}
 function renderReport() {
   const p = $('reportPanel'), ap = $('allHubsReportPanel');
+  const cp = $('countReportPanel'), acp = $('allHubsCountReportPanel');
   p.innerHTML = ''; ap.innerHTML = '';
+  if (cp) cp.innerHTML = '';
+  if (acp) acp.innerHTML = '';
   const cn = $('facilitySelect').value; if (!cn) return;
   const rp = buildReport(cn);
   renderReportCard(p, 'Hub Report: ' + rp.hub, rp, copyReport);
   const arp = buildAllHubsReport();
   renderReportCard(ap, 'All Hubs Summary Report: ' + arp.hub, arp, copyAllHubsReport);
+  if (cp) {
+    const cr = buildCountReport(cn);
+    renderCountReportCard(cp, 'AVTD Count Report: ' + cr.hub, cr, 'Hub AVTD count report');
+  }
+  if (acp) {
+    const acr = buildAllHubsCountReport();
+    renderCountReportCard(acp, 'All Hubs AVTD Count Report: ' + acr.hub, acr, 'All hubs AVTD count report');
+  }
 }
 function copyReport() {
   const cn = $('facilitySelect').value; if (!cn) return toast('Nothing to copy yet.');

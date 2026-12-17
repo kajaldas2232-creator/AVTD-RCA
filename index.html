@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Delhivery AVTD RCA Generator</title>
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <div class="container">
@@ -80,6 +80,10 @@
         <div class="panel" id="reportPanel"></div>
         <div class="panel" id="allHubsReportPanel"></div>
       </div>
+      <div class="report-grid" id="countReportGrid">
+        <div class="panel" id="countReportPanel"></div>
+        <div class="panel" id="allHubsCountReportPanel"></div>
+      </div>
     </div>
 
     <div id="p-fix" style="display:none;">
@@ -98,6 +102,12 @@
               <button type="button" data-fp="b2b">B2B <span class="cnt ok" id="fpB2b">0</span></button>
               <button type="button" data-fp="b2c">B2C <span class="cnt ok" id="fpB2c">0</span></button>
               <button type="button" data-fp="heavy">Heavy <span class="cnt ok" id="fpHeavy">0</span></button>
+            </div>
+            <span class="fix-sep" id="fixPtSep" aria-hidden="true"></span>
+            <div class="fix-pills" id="fixPtFilter">
+              <button type="button" data-fpt="all" class="on">All PT <span class="cnt ok" id="fptAll">0</span></button>
+              <button type="button" data-fpt="cod">COD <span class="cnt ok" id="fptCod">0</span></button>
+              <button type="button" data-fpt="prepaid">Pre-paid <span class="cnt ok" id="fptPre">0</span></button>
             </div>
           </div>
           <label class="fix-all-chk"><input type="checkbox" id="fixShowAll" data-act="render"> Show all pending (not just flagged)</label>
@@ -178,6 +188,6 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=20" defer></script>
+<script src="app.js?v=22" defer></script>
 </body>
 </html>
