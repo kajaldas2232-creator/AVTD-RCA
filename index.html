@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Delhivery AVTD RCA Generator</title>
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div class="container">
@@ -24,13 +24,13 @@
     <div class="header-actions"><span id="fileInfo">No file loaded</span><button type="button" class="theme-btn" id="themeBtn">Dark mode</button></div>
   </div>
 
-  <div class="dropzone" id="dropzone" data-act="pickFile" role="button" tabindex="0">
+  <label class="dropzone" id="dropzone" for="fileInput" tabindex="0">
     <span class="dz-ic" aria-hidden="true">&#128194;</span>
     <span class="dz-t dz-full"><strong>Tap to choose</strong> or drop the daily <code>avtd_data</code> CSV</span>
     <span class="dz-t dz-short"><strong>Change file</strong></span>
     <small class="dz-note">Runs in your browser, nothing is uploaded</small>
-    <input type="file" id="fileInput" accept=".csv,text/csv" style="display:none">
-  </div>
+  </label>
+  <input type="file" id="fileInput" class="sr-file" accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel">
 
   <div id="msgs"></div>
 
@@ -188,6 +188,6 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=22" defer></script>
+<script src="app.js?v=23" defer></script>
 </body>
 </html>

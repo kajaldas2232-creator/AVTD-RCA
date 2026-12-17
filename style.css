@@ -332,3 +332,4 @@ html[data-theme=dark] .fix-sep { background: #2a3555; }
 html[data-theme=dark] .rep-tot td { background: #1e2946; border-top-color: #3b82f6; color: #fff; }
 .copy-wa { background: #25d366; }
 .copy-wa:hover { background: #1da851; }
+.sr-file { position: fixed; top: -100px; left: -100px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }

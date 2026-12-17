@@ -606,11 +606,12 @@ function showTab(t) {
   ['cards', 'report', 'fix', 'fe', 'ageing', 'summary'].forEach(k => { $('p-' + k).style.display = k === t ? 'block' : 'none'; });
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
 }
-$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
-$('fixFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixFilter = b.dataset.ff; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
-$('fixPdtFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixPdtFilter = b.dataset.fp; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
-$('fixPtFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fixPtFilter = b.dataset.fpt; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
-$('ageFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ageFilter = b.dataset.af; renderAgeing(); } });
+const onEl = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); };
+onEl('tabs', 'click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
+onEl('fixFilter', 'click', e => { const b = e.target.closest('button'); if (b) { fixFilter = b.dataset.ff; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
+onEl('fixPdtFilter', 'click', e => { const b = e.target.closest('button'); if (b) { fixPdtFilter = b.dataset.fp; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
+onEl('fixPtFilter', 'click', e => { const b = e.target.closest('button'); if (b) { fixPtFilter = b.dataset.fpt; renderFix(rows.filter(r => r.cn === $('facilitySelect').value)); } });
+onEl('ageFilter', 'click', e => { const b = e.target.closest('button'); if (b) { ageFilter = b.dataset.af; renderAgeing(); } });
 
 function setTheme(t) {
   document.documentElement.setAttribute('data-theme', t); store.set('avtdTheme', t);
@@ -836,9 +837,8 @@ function buildAllHubsCountReport() {
 }
 function countReportText(cr) {
   const cols = ['Category', 'Gross AVTD', 'Excluded', 'Net AVTD', 'Dispatch', 'Pending', 'AVTD %'];
-  const fmt = x => [x.name, x.gross, x.excl, x.net, x.disp, x.pend, x.pct].join('	');
-  return ['Hub Name :	' + cr.hub, '', cols.join('	'), ...cr.items.map(fmt), fmt(cr.overall)].join('
-');
+  const fmt = x => [x.name, x.gross, x.excl, x.net, x.disp, x.pend, x.pct].join('\t');
+  return ['Hub Name :\t' + cr.hub, '', cols.join('\t'), ...cr.items.map(fmt), fmt(cr.overall)].join('\n');
 }
 function countReportHTML(cr) {
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -860,8 +860,7 @@ function countReportWhatsApp(cr) {
     '*Product-wise:*'
   ];
   cr.items.forEach(x => lines.push(`${x.name}: Gross ${x.gross} | Net ${x.net} | Disp ${x.disp} | Pend ${x.pend} (${x.pct})`));
-  return lines.join('
-');
+  return lines.join('\n');
 }
 function copyCountReportObj(cr, label) {
   const txt = countReportText(cr), html = countReportHTML(cr);
@@ -1439,7 +1438,8 @@ const ACTIONS = {
   bulk: () => applyBulk(), clear: () => clearFixes(), saveFlags: () => saveFlags(), resetFlags: () => resetFlags()
 };
 document.querySelectorAll('[data-act]').forEach(e => {
-  e.addEventListener(e.tagName === 'INPUT' || e.tagName === 'SELECT' ? 'change' : 'click', ACTIONS[e.dataset.act]);
+  const fn = ACTIONS[e.dataset.act];
+  if (fn) e.addEventListener(e.tagName === 'INPUT' || e.tagName === 'SELECT' ? 'change' : 'click', fn);
 });
 
 // ---- Install / offline support ----
