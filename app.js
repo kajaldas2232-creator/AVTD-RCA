@@ -1449,11 +1449,12 @@ function preprocessOcrImage(file) {
       const scale = Math.min(2.2, Math.max(1.4, 1800 / Math.max(img.width, 1)));
       const w = Math.min(2600, Math.round(img.width * scale));
       const h = Math.round(img.height * (w / img.width));
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const pad = 16;
+      const c = document.createElement('canvas'); c.width = w + pad * 2; c.height = h + pad * 2;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      const id = ctx.getImageData(0, 0, w, h), d = id.data;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, pad, pad, w, h);
+      const id = ctx.getImageData(0, 0, c.width, c.height), d = id.data;
       for (let i = 0; i < d.length; i += 4) {
         const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
         const v = g > 195 ? 255 : g < 120 ? 0 : Math.round((g - 120) * (255 / 75));
@@ -1491,7 +1492,7 @@ function extractPhotoPairs(text) {
   const out = [], seen = new Set();
   for (const rawLine of lines) {
     if (/^(mwn|mwm)\b/i.test(rawLine) && /\b(pdt|remarks?|oc|cl|client|ticket)\b/i.test(rawLine)) continue;
-    const line = rawLine.replace(/^[\s`'"|[\](){}.•\-]+/, '').replace(/[|]+/g, '  ');
+    const line = rawLine.replace(/^[\s`'"|[\](){}.•\-]+/, '').replace(/[|\[\]{}()]+/g, '  ');
     const m = line.match(/(?:^|\s)([`']?[0-9OolI]{10,18})(?=\s|$|\t)/);
     if (!m) continue;
     const mwn = m[1].replace(/^`+/, '').replace(/[Oo]/g, '0').replace(/[Il]/g, '1').replace(/[^\d]/g, '');
@@ -1573,12 +1574,12 @@ function renderPhotoPreview() {
 }
 
 async function handlePhotoFiles(files) {
-  if (!files || !files.length) return;
+  const arr = Array.from(files || []);
+  if (!arr.length) return;
   const prog = $('photoProg'), pTxt = $('photoProgTxt'), pFill = $('photoBarFill');
-  prog.style.display = 'block'; pFill.style.width = '5%'; pTxt.textContent = 'Loading OCR engine...';
+  prog.style.display = 'block'; pFill.style.width = '5%'; pTxt.textContent = `Loading OCR engine (${arr.length} photo${arr.length > 1 ? 's' : ''})...`;
   try {
     const T = await ensureTesseract();
-    const arr = Array.from(files);
     const worker = await T.createWorker('eng', 1, {
       logger: m => { if (m.status === 'recognizing text' && typeof m.progress === 'number') pFill.style.width = Math.round(15 + m.progress * 80) + '%'; }
     });
@@ -1638,7 +1639,7 @@ function applyPhotoRemarks() {
   toast(`Auto-filled ${n} remark(s) (${av} AVTD SL, ${dl} Delivery)`);
 }
 
-onEl('photoInput', 'change', e => { if (e.target.files.length) handlePhotoFiles(e.target.files); e.target.value = ''; });
+onEl('photoInput', 'change', e => { const picked = Array.from(e.target.files || []); e.target.value = ''; if (picked.length) handlePhotoFiles(picked); });
 onEl('photoTarget', 'click', e => {
   const b = e.target.closest('button'); if (!b) return;
   photoTarget = b.dataset.ptgt;

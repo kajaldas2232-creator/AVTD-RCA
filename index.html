@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Delhivery AVTD RCA Generator</title>
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <div class="container">
@@ -88,7 +88,6 @@
 
     <div id="p-fix" style="display:none;">
       <div class="panel">
-        <p class="hint">Fix flagged remarks for both <strong>AVTD SL</strong> (pending dispatch) and <strong>Delivery</strong> (pending delivery). Press Enter to apply—replaces the system remark in RCA cards &amp; FE-wise Report.</p>
         <div class="fix-filter-bar">
           <div class="fix-filter-groups">
             <div class="fix-pills" id="fixFilter">
@@ -122,10 +121,7 @@
         </div>
         <div class="photo-drawer" id="photoDrawer" style="display:none;">
           <div class="photo-head">
-            <div>
-              <strong>Auto-Fill Remarks from Photo</strong>
-              <span class="hint" style="display:block;margin:2px 0 0;">Upload Excel screenshots (<code>mwn | pdt | Remarks</code>, <code>mwn | cl | pdt | oc</code>, or <code>MWN | Client | Remarks | Ticket ID</code>).</span>
-            </div>
+            <strong>Auto-Fill from Photo</strong>
             <button type="button" class="photo-close" data-act="closePhoto" aria-label="Close">&times;</button>
           </div>
           <div class="photo-controls">
@@ -229,6 +225,6 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=25" defer></script>
+<script src="app.js?v=27" defer></script>
 </body>
 </html>
