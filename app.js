@@ -1424,6 +1424,233 @@ function copyWWRow() {
   copyText(latestPct.join(gap), 'WW row copied. Click the date cell under B2C AVTD SL and press Ctrl+V.');
 }
 
+
+// ---- Photo Auto-Fill Remarks (OCR via lazy-loaded Tesseract.js + Paste fallback) ----
+let photoTarget = 'both', photoItems = [], tessLoading = null;
+
+function ensureTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (tessLoading) return tessLoading;
+  tessLoading = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    s.onload = () => window.Tesseract ? res(window.Tesseract) : rej(new Error('OCR failed to load'));
+    s.onerror = () => { tessLoading = null; rej(new Error('Could not load OCR (need internet once)')); };
+    document.head.appendChild(s);
+  });
+  return tessLoading;
+}
+
+function preprocessOcrImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(2.2, Math.max(1.4, 1800 / Math.max(img.width, 1)));
+      const w = Math.min(2600, Math.round(img.width * scale));
+      const h = Math.round(img.height * (w / img.width));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const id = ctx.getImageData(0, 0, w, h), d = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const v = g > 195 ? 255 : g < 120 ? 0 : Math.round((g - 120) * (255 / 75));
+        d[i] = d[i + 1] = d[i + 2] = v;
+      }
+      ctx.putImageData(id, 0, 0);
+      resolve(c);
+    };
+    img.onerror = e => { URL.revokeObjectURL(url); reject(e); };
+    img.src = url;
+  });
+}
+
+function cleanExtractedRemark(rawRest, matchedRow) {
+  // 1. Strip trailing Ticket IDs (e.g. J1797504448435468 or standalone 10+ digit ID at end)
+  let rest = (rawRest || '').replace(/\s+[A-Za-z]{0,3}\d{9,20}\s*$/g, '').trim();
+  // 2. If product token (B2C / B2B / B2BC / B2BR / B2BRC / Heavy / RVP) appears, keep text AFTER the last one
+  const pdtMatches = Array.from(rest.matchAll(/\b(B2C|B2BRC|B2BC|B2BR|B2B|Heavy|RVP)\b/gi));
+  if (pdtMatches.length) {
+    const last = pdtMatches[pdtMatches.length - 1];
+    const after = rest.slice(last.index + last[0].length).trim();
+    if (after) rest = after;
+  }
+  // 3. If matched row's client name is still at the start (e.g. AMAZONINDIA or FLIPKART - E2E SURFACE), strip it
+  if (matchedRow && matchedRow.cl && matchedRow.cl !== 'Unknown') {
+    const clEsc = matchedRow.cl.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const stripped = rest.replace(new RegExp('^' + clEsc + '\\s*', 'i'), '').trim();
+    if (stripped) rest = stripped;
+  }
+  return rest.replace(/^[\s|:\-_.,;\]\[)(`']+/, '').replace(/[\s|]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+function extractPhotoPairs(text) {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const out = [], seen = new Set();
+  for (const rawLine of lines) {
+    if (/^(mwn|mwm)\b/i.test(rawLine) && /\b(pdt|remarks?|oc|cl|client|ticket)\b/i.test(rawLine)) continue;
+    const line = rawLine.replace(/^[\s`'"|[\](){}.•\-]+/, '').replace(/[|]+/g, '  ');
+    const m = line.match(/(?:^|\s)([`']?[0-9OolI]{10,18})(?=\s|$|\t)/);
+    if (!m) continue;
+    const mwn = m[1].replace(/^`+/, '').replace(/[Oo]/g, '0').replace(/[Il]/g, '1').replace(/[^\d]/g, '');
+    if (mwn.length < 10 || mwn.length > 18) continue;
+    const rawRest = line.slice(m.index + m[0].length).trim();
+    if (!rawRest) continue;
+    const remark = cleanExtractedRemark(rawRest, null);
+    if (!remark || /^(remarks?|oc|pdt|cl|client|ticket\s*id)$/i.test(remark)) continue;
+    const key = mwn + '|' + remark.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ mwn, rawRest, remark, checked: true });
+  }
+  return out;
+}
+
+function matchPhotoItems() {
+  const cn = $('facilitySelect').value;
+  const pend = hubPend(rows.filter(r => r.cn === cn)).filter(r =>
+    photoTarget === 'avtd' ? isAvtdPend(r) : photoTarget === 'del' ? !isAvtdPend(r) : true
+  );
+  photoItems.forEach(item => {
+    let hit = pend.find(r => r.mwn === item.mwn), type = hit ? 'exact' : 'miss';
+    if (!hit && item.mwn.length >= 12) {
+      const fuz = [];
+      for (const r of pend) {
+        if (r.mwn.length !== item.mwn.length) continue;
+        let diff = 0;
+        for (let i = 0; i < item.mwn.length; i++) if (r.mwn[i] !== item.mwn[i] && ++diff > 1) break;
+        if (diff === 1) fuz.push(r);
+      }
+      if (fuz.length === 1) { hit = fuz[0]; type = 'fuzzy'; }
+    }
+    item.matchType = type;
+    item.matchRow = hit || null;
+    if (hit && item.rawRest && !item.edited) {
+      const refined = cleanExtractedRemark(item.rawRest, hit);
+      if (refined) item.remark = refined;
+    }
+    if (type === 'miss') item.checked = false;
+  });
+  renderPhotoPreview();
+}
+
+function renderPhotoPreview() {
+  const wrap = $('photoPreview'), tb = $('photoBody');
+  if (!wrap || !tb) return;
+  if (!photoItems.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  const ex = photoItems.filter(x => x.matchType === 'exact').length;
+  const fz = photoItems.filter(x => x.matchType === 'fuzzy').length;
+  const ms = photoItems.filter(x => x.matchType === 'miss').length;
+  $('photoStats').textContent = `Detected: ${photoItems.length} | Matched: ${ex}${fz ? ' (+' + fz + ' fuzzy)' : ''} | Unmatched: ${ms}`;
+  tb.innerHTML = '';
+  photoItems.forEach(item => {
+    const tr = el('tr');
+    const tdC = el('td'), chk = el('input'); chk.type = 'checkbox';
+    chk.checked = !!item.checked && item.matchType !== 'miss';
+    chk.disabled = item.matchType === 'miss';
+    chk.onchange = () => { item.checked = chk.checked; };
+    tdC.appendChild(chk);
+
+    const tdM = el('td', '', item.mwn); tdM.style.fontFamily = 'Consolas, monospace';
+    const tdR = el('td'), inp = el('input', 'photo-edit'); inp.type = 'text'; inp.value = item.remark;
+    inp.oninput = () => { item.remark = inp.value; item.edited = true; };
+    tdR.appendChild(inp);
+
+    const tdS = el('td');
+    if (item.matchType === 'exact') {
+      tdS.append(el('span', 'seg-tag ptag-ok', 'Matched'), document.createTextNode(' '), el('span', 'seg-tag ' + (isAvtdPend(item.matchRow) ? 'avtd' : 'del'), segOf(item.matchRow)));
+    } else if (item.matchType === 'fuzzy') {
+      tdS.append(el('span', 'seg-tag ptag-fuz', 'Fuzzy \u2192 ' + item.matchRow.mwn), document.createTextNode(' '), el('span', 'seg-tag ' + (isAvtdPend(item.matchRow) ? 'avtd' : 'del'), segOf(item.matchRow)));
+    } else {
+      tdS.appendChild(el('span', 'seg-tag ptag-miss', 'Not in hub pending'));
+    }
+    tr.append(tdC, tdM, tdR, tdS);
+    tb.appendChild(tr);
+  });
+}
+
+async function handlePhotoFiles(files) {
+  if (!files || !files.length) return;
+  const prog = $('photoProg'), pTxt = $('photoProgTxt'), pFill = $('photoBarFill');
+  prog.style.display = 'block'; pFill.style.width = '5%'; pTxt.textContent = 'Loading OCR engine...';
+  try {
+    const T = await ensureTesseract();
+    const arr = Array.from(files);
+    const worker = await T.createWorker('eng', 1, {
+      logger: m => { if (m.status === 'recognizing text' && typeof m.progress === 'number') pFill.style.width = Math.round(15 + m.progress * 80) + '%'; }
+    });
+    await worker.setParameters({ tessedit_pageseg_mode: '6' });
+    let txt = '';
+    for (let i = 0; i < arr.length; i++) {
+      pTxt.textContent = `Scanning photo ${i + 1} of ${arr.length}...`;
+      const canvas = await preprocessOcrImage(arr[i]);
+      const res = await worker.recognize(canvas);
+      txt += '\n' + (res.data.text || '');
+    }
+    await worker.terminate();
+    pFill.style.width = '100%'; pTxt.textContent = `Scanned ${arr.length} photo(s).`;
+    photoItems = extractPhotoPairs(txt);
+    matchPhotoItems();
+    if (!photoItems.length) toast('No MWN + Remark rows detected. Try a clearer crop or Paste Text.');
+    else toast(`Read ${photoItems.length} row(s), matched ${photoItems.filter(x => x.matchType !== 'miss').length} AWB(s).`);
+  } catch (err) {
+    pTxt.textContent = (err && err.message) || 'OCR failed (check internet or use Paste Text).';
+    toast('Photo scan failed. You can also paste rows below.');
+  }
+}
+
+function togglePhotoDrawer(force) {
+  const d = $('photoDrawer'); if (!d) return;
+  const show = force !== undefined ? force : d.style.display === 'none';
+  d.style.display = show ? 'block' : 'none';
+}
+function clearPhotoPreview() {
+  photoItems = [];
+  if ($('photoProg')) $('photoProg').style.display = 'none';
+  if ($('photoPasteBox')) $('photoPasteBox').value = '';
+  renderPhotoPreview();
+}
+function parsePhotoPaste() {
+  const txt = ($('photoPasteBox') && $('photoPasteBox').value || '').trim();
+  if (!txt) return toast('Paste some MWN + Remark rows first.');
+  photoItems = extractPhotoPairs(txt);
+  matchPhotoItems();
+  toast(`Parsed ${photoItems.length} row(s).`);
+}
+function applyPhotoRemarks() {
+  let n = 0, av = 0, dl = 0;
+  photoItems.forEach(item => {
+    if (!item.checked || !item.matchRow) return;
+    const val = (item.remark || '').trim();
+    if (!val) return;
+    fixes[fk(item.matchRow)] = val;
+    n++;
+    if (isAvtdPend(item.matchRow)) av++; else dl++;
+  });
+  if (!n) return toast('No matched rows selected.');
+  saveFixes();
+  clearPhotoPreview();
+  togglePhotoDrawer(false);
+  renderAll();
+  toast(`Auto-filled ${n} remark(s) (${av} AVTD SL, ${dl} Delivery)`);
+}
+
+onEl('photoInput', 'change', e => { if (e.target.files.length) handlePhotoFiles(e.target.files); e.target.value = ''; });
+onEl('photoTarget', 'click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  photoTarget = b.dataset.ptgt;
+  document.querySelectorAll('#photoTarget button').forEach(x => x.classList.toggle('on', x.dataset.ptgt === photoTarget));
+  matchPhotoItems();
+});
+onEl('photoChkAll', 'change', e => {
+  const on = e.target.checked;
+  photoItems.forEach(x => { if (x.matchType !== 'miss') x.checked = on; });
+  renderPhotoPreview();
+});
+
 // ---- Event wiring (no inline handlers, so the page runs under a strict CSP) ----
 const ACTIONS = {
   pickFile: () => $('fileInput').click(),
@@ -1431,7 +1658,8 @@ const ACTIONS = {
   whatsapp: () => copyWhatsApp(), copyAll: () => copyAll(), copyWW: () => copyWWRow(), copyReport: () => copyReport(),
   feExpand: () => feExpandAll(), feCollapse: () => feCollapseAll(), feToggle: () => feToggleAll(),
   copyFe: () => copyFe(), copyNotes: () => copyNotes(), copyAgeing: () => copyAgeing(), copyAgeingNotes: () => copyAgeingNotes(), goFix: () => showTab('fix'),
-  bulk: () => applyBulk(), clear: () => clearFixes(), saveFlags: () => saveFlags(), resetFlags: () => resetFlags()
+  bulk: () => applyBulk(), clear: () => clearFixes(), saveFlags: () => saveFlags(), resetFlags: () => resetFlags(),
+  togglePhoto: () => togglePhotoDrawer(), closePhoto: () => togglePhotoDrawer(false), parsePhotoPaste: () => parsePhotoPaste(), applyPhoto: () => applyPhotoRemarks(), clearPhoto: () => clearPhotoPreview()
 };
 document.querySelectorAll('[data-act]').forEach(e => {
   const fn = ACTIONS[e.dataset.act];

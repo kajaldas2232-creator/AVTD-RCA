@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com blob: data:; manifest-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1e3a8a">
 <meta name="description" content="Daily AVTD RCA comment generator. Runs fully in your browser; your CSV is never uploaded.">
@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Delhivery AVTD RCA Generator</title>
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <div class="container">
@@ -117,7 +117,48 @@
           <select id="bulkRem"></select>
           <input id="bulkReason" list="reasonList" placeholder="Same reason for all of this remark">
           <button type="button" class="btn" data-act="bulk">Apply to all</button>
+          <button type="button" class="btn" style="background:#7c3aed" id="photoToggleBtn" data-act="togglePhoto">Auto-Fill from Photo</button>
           <button type="button" class="btn" style="background:#6b7280" data-act="clear">Clear all reasons</button>
+        </div>
+        <div class="photo-drawer" id="photoDrawer" style="display:none;">
+          <div class="photo-head">
+            <div>
+              <strong>Auto-Fill Remarks from Photo</strong>
+              <span class="hint" style="display:block;margin:2px 0 0;">Upload Excel screenshots (<code>mwn | pdt | Remarks</code>, <code>mwn | cl | pdt | oc</code>, or <code>MWN | Client | Remarks | Ticket ID</code>).</span>
+            </div>
+            <button type="button" class="photo-close" data-act="closePhoto" aria-label="Close">&times;</button>
+          </div>
+          <div class="photo-controls">
+            <label class="btn" for="photoInput">Choose Photo(s)</label>
+            <input type="file" id="photoInput" class="sr-file" accept="image/*" multiple>
+            <div class="fix-pills" id="photoTarget">
+              <button type="button" data-ptgt="both" class="on">Auto (SL + Delivery)</button>
+              <button type="button" data-ptgt="avtd">AVTD SL Only</button>
+              <button type="button" data-ptgt="del">Delivery Only</button>
+            </div>
+          </div>
+          <div class="photo-prog" id="photoProg" style="display:none;">
+            <span id="photoProgTxt">Reading photo...</span>
+            <div class="photo-bar"><div class="photo-bar-fill" id="photoBarFill"></div></div>
+          </div>
+          <details class="photo-paste">
+            <summary>Or paste rows directly from Excel / WhatsApp</summary>
+            <textarea id="photoPasteBox" placeholder="Paste MWN + Remark lines here..."></textarea>
+            <button type="button" class="btn" style="background:#7c3aed;margin-top:6px;" data-act="parsePhotoPaste">Parse Pasted Text</button>
+          </details>
+          <div id="photoPreview" style="display:none;">
+            <div class="photo-bar-actions">
+              <span class="photo-stats" id="photoStats"></span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-green" data-act="applyPhoto">Apply Matched</button>
+                <button type="button" class="btn" style="background:#6b7280" data-act="clearPhoto">Clear</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="photo-tbl">
+              <thead><tr><th style="width:28px;"><input type="checkbox" id="photoChkAll" checked></th><th>Photo MWN</th><th>Remark (editable)</th><th>Match</th></tr></thead>
+              <tbody id="photoBody"></tbody>
+            </table></div>
+          </div>
         </div>
         <div class="chips" id="bulkChips" style="margin:-4px 0 12px;"></div>
         <div class="table-wrap"><table>
@@ -188,6 +229,6 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=24" defer></script>
+<script src="app.js?v=25" defer></script>
 </body>
 </html>

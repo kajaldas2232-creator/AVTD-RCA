@@ -335,3 +335,37 @@ html[data-theme=dark] .rep-tot td { background: #1e2946; border-top-color: #3b82
 .sr-file { position: fixed; top: -100px; left: -100px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .rep-wa-box { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-family: Consolas, monospace; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; color: #0f172a; }
 html[data-theme=dark] .rep-wa-box { background: #0e1424; border-color: #2a3555; color: #e2e8f0; }
+
+/* ---- Compact Photo Auto-Fill Drawer in Fix Remarks ---- */
+.photo-drawer {
+  margin: 0 0 12px; padding: 12px 14px; border: 1px solid #c7d2fe;
+  border-radius: 10px; background: #f8fafc;
+}
+.photo-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.photo-close { background: transparent; border: none; color: #64748b; font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.photo-close:hover { color: #0f172a; }
+.photo-controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.photo-prog { margin-top: 10px; font-size: 12px; color: #1d4ed8; font-weight: 600; }
+.photo-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 5px; }
+.photo-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #10b981); transition: width .2s; }
+.photo-paste { margin-top: 8px; font-size: 12px; }
+.photo-paste summary { cursor: pointer; color: #4f46e5; font-weight: 600; }
+.photo-paste textarea { height: 76px; margin-top: 6px; }
+.photo-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 12px 0 8px; }
+.photo-stats { font-size: 12px; font-weight: 600; color: #334155; }
+.photo-tbl td, .photo-tbl th { font-size: 12.5px; padding: 6px 8px; }
+.photo-edit { width: 100%; min-width: 150px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px; }
+.ptag-ok { background: #d1fae5; color: #065f46; }
+.ptag-fuz { background: #fef3c7; color: #92400e; }
+.ptag-miss { background: #fee2e2; color: #991b1b; }
+html[data-theme=dark] .photo-drawer { background: #0e1424; border-color: #33407a; }
+html[data-theme=dark] .photo-close { color: #94a3b8; }
+html[data-theme=dark] .photo-close:hover { color: #fff; }
+html[data-theme=dark] .photo-prog { color: #93c5fd; }
+html[data-theme=dark] .photo-bar { background: #1e293b; }
+html[data-theme=dark] .photo-paste summary { color: #93c5fd; }
+html[data-theme=dark] .photo-stats { color: #cbd5e1; }
+html[data-theme=dark] .photo-edit { background: #121826; border-color: #2a3555; color: #e5e7eb; }
+html[data-theme=dark] .ptag-ok { background: #14352a; color: #86efac; }
+html[data-theme=dark] .ptag-fuz { background: #422c0a; color: #fde68a; }
+html[data-theme=dark] .ptag-miss { background: #4c1d24; color: #fecaca; }
