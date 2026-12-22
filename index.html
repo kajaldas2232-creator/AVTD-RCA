@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Delhivery AVTD RCA Generator</title>
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 <div class="container">
@@ -110,6 +110,12 @@
             </div>
           </div>
           <label class="fix-all-chk"><input type="checkbox" id="fixShowAll" data-act="render"> Show all pending (not just flagged)</label>
+        </div>
+        <div class="bp-bar" id="shillongBpBar" style="display:none;">
+          <div class="fix-pills">
+            <button type="button" id="bpFilterBtn" data-act="toggleBp">BP PIN (793001 / 793002) <span class="cnt ok" id="bpCnt">0</span></button>
+          </div>
+          <button type="button" class="btn btn-bp" id="bpApplyBtn" data-act="applyBp">Mark BP PINs &rarr; Bp pendency</button>
         </div>
         <datalist id="reasonList"></datalist>
         <div class="bulk">
@@ -225,6 +231,6 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=27" defer></script>
+<script src="app.js?v=28" defer></script>
 </body>
 </html>

@@ -86,7 +86,7 @@ function createParser(opts) {
   const out = { rows: [], total: 0, flags: Object.create(null), missing: [], headers: [], hasFe: false, maxRefMs: 0 };
   let headers = null, stop = false, carry = '', started = false;
   const idx = {};
-  let feDn = -1, feDw = -1, incIdx = -1, fpdIdx = -1, sdIdx = -1, nmIdx = -1;
+  let feDn = -1, feDw = -1, incIdx = -1, fpdIdx = -1, sdIdx = -1, nmIdx = -1, pinIdx = -1;
   const get = (row, k) => idx[k] < 0 ? '' : own((row[idx[k]] || '').trim());
   const findCol = guesses => { for (const g of guesses) { const i = headers.indexOf(g); if (i >= 0) return i; } return -1; };
 
@@ -98,7 +98,7 @@ function createParser(opts) {
       NEEDED.forEach(k => idx[k] = headers.indexOf(norm(k)));
       out.missing = NEEDED.filter(k => idx[k] < 0);
       if (out.missing.length) stop = true;
-      incIdx = headers.indexOf('shipmentincoming'); fpdIdx = headers.indexOf('fpd'); sdIdx = headers.indexOf('sd'); nmIdx = headers.indexOf('nm');
+      incIdx = headers.indexOf('shipmentincoming'); fpdIdx = headers.indexOf('fpd'); sdIdx = headers.indexOf('sd'); nmIdx = headers.indexOf('nm'); pinIdx = findCol(['topin', 'pin', 'pincode']);
       if (opts.fe) { feDn = findCol(FE_GUESS); feDw = findCol(DWBN_GUESS); out.hasFe = feDn >= 0; }
       return;
     }
@@ -120,7 +120,8 @@ function createParser(opts) {
       dn: feDn >= 0 ? own((row[feDn] || '').trim()) : '',
       dw: feDw >= 0 ? own((row[feDw] || '').trim()) : '',
       incMs: (incIdx >= 0 ? parseTs(row[incIdx]) : 0) || (fpdIdx >= 0 ? parseTs(row[fpdIdx]) : 0),
-      nm: nmIdx >= 0 ? own((row[nmIdx] || '').trim()) : ''
+      nm: nmIdx >= 0 ? own((row[nmIdx] || '').trim()) : '',
+      pin: pinIdx >= 0 ? own((row[pinIdx] || '').trim().replace(/\.0+$/, '')) : ''
     };
     if (sdIdx >= 0) { const sMs = parseTs(row[sdIdx]); if (sMs > out.maxRefMs) out.maxRefMs = sMs; }
     out.rows.push(o);
@@ -439,7 +440,7 @@ const DEFAULT_FLAGGED = [
   'Package details changed by Delhivery'
 ];
 const QUICK_REASONS = [
-  'Manpower Shortage', 'Vehicle Delayed / Linehaul', 'Heavy Load / Vehicle Capacity',
+  'Bp pendency', 'Manpower Shortage', 'Vehicle Delayed / Linehaul', 'Heavy Load / Vehicle Capacity',
   'Space issue at CX end', 'Open body vehicle required', 'Late Linehaul Arrival',
   'Consignee Unavailable', 'Consignee refused to accept', 'Delivery Rescheduled by Customer',
   'Not attempted', 'CX not responding the call', 'CX number is switch off',
@@ -451,7 +452,10 @@ let flagged = (() => { try { const s = JSON.parse(store.get('avtdFlaggedV2', 'nu
 const isFlagged = r => flagged.some(f => norm(f) === norm(r.nsl));
 const TOP_REASONS_DEL = ['Consignee Unavailable', 'Delivery Rescheduled by Customer', 'Consignee refused to accept', 'Not attempted'];
 const TOP_REASONS_AVTD = ['Manpower Shortage', 'Not attempted', 'Space issue at CX end', 'Open body vehicle required'];
-let fixFilter = 'all', fixPdtFilter = 'all', fixPtFilter = 'all';
+let fixFilter = 'all', fixPdtFilter = 'all', fixPtFilter = 'all', fixBpOnly = false;
+const SHILLONG_BP_PINS = new Set(['793001', '793002']);
+const isShillongHub = cn => norm(cn).includes('shillong');
+const isShillongBpAvtd = r => isShillongHub(r.cn) && isAvtdPend(r) && SHILLONG_BP_PINS.has(r.pin);
 const fk = r => r.catN + '|' + r.mwn;   // LM and RVP rows with the same MWN keep separate reasons
 const reasonOf = r => fixes[fk(r)] || r.nsl;   // typed reason wins over the system remark
 const saveFixes = () => store.set(fileKey, JSON.stringify(fixes));
@@ -483,6 +487,7 @@ const matchStageFilter = r => fixFilter === 'avtd' ? isAvtdPend(r) : fixFilter =
 const matchPdtFilter = r => fixPdtFilter === 'all' ? true : r.pdtN === fixPdtFilter;
 const matchPtFilter = r => fixPtFilter === 'all' ? true : r.ptN === fixPtFilter;
 function matchFixFilter(r) {
+  if (fixBpOnly && !isShillongBpAvtd(r)) return false;
   return matchStageFilter(r) && matchPdtFilter(r) && matchPtFilter(r);
 }
 
@@ -531,6 +536,17 @@ function renderFix(hubRows) {
   setCnt('fptPre', stagePdtTodo.filter(r => r.ptN === 'prepaid').length);
   document.querySelectorAll('#fixPtFilter button').forEach(b => b.classList.toggle('on', b.dataset.fpt === fixPtFilter));
 
+  const cnCur = $('facilitySelect') ? $('facilitySelect').value : '';
+  const showBpBar = isShillongHub(cnCur) && fixFilter !== 'del';
+  if (!showBpBar) fixBpOnly = false;
+  if ($('shillongBpBar')) $('shillongBpBar').style.display = showBpBar ? 'flex' : 'none';
+  if (showBpBar) {
+    const bpTodo = (showAll ? pend.filter(r => !fixes[fk(r)]) : allTodo).filter(r => isShillongBpAvtd(r) && matchPdtFilter(r));
+    setCnt('bpCnt', bpTodo.length);
+    if ($('bpFilterBtn')) $('bpFilterBtn').classList.toggle('on', fixBpOnly);
+    if ($('bpApplyBtn')) $('bpApplyBtn').disabled = !bpTodo.length;
+  }
+
   const scopedPend = pend.filter(matchFixFilter);
   const todo = showAll
     ? scopedPend.filter(r => !fixes[fk(r)])
@@ -554,11 +570,12 @@ function renderFix(hubRows) {
     b.onclick = () => fixes[fk(r)] ? revertFix(fk(r)) : applyFix(fk(r), inp.value);
     const ti = el('td'), tbtn = el('td'); ti.appendChild(inp); tbtn.appendChild(b);
     const chips = el('div', 'chips');
-    const rowChips = isAvtdPend(r) ? TOP_REASONS_AVTD : TOP_REASONS_DEL;
+    const rowChips = isShillongBpAvtd(r) ? ['Bp pendency'].concat(TOP_REASONS_AVTD) : (isAvtdPend(r) ? TOP_REASONS_AVTD : TOP_REASONS_DEL);
     rowChips.forEach(t => { const c = el('button', 'chip' + (fixes[fk(r)] === t ? ' on' : ''), t); c.type = 'button'; c.onclick = () => applyFix(fk(r), t, true); chips.appendChild(c); });
     ti.appendChild(chips);
     const segTd = el('td');
     segTd.appendChild(el('span', 'seg-tag ' + (isAvtdPend(r) ? 'avtd' : 'del'), segOf(r)));
+    if (isShillongBpAvtd(r)) segTd.appendChild(el('span', 'bp-tag', 'BP ' + r.pin));
     tr.append(el('td', '', r.mwn), el('td', '', r.cl), segTd, el('td', '', r.nsl), ti, tbtn);
     tb.appendChild(tr);
   });
@@ -590,6 +607,26 @@ function applyBulk() {
     if ((showAll || isFlagged(r)) && r.nsl === rem && !fixes[fk(r)]) { fixes[fk(r)] = reason; n++; }
   });
   saveFixes(); $('bulkReason').value = ''; renderAll(); toast(`Updated ${n} AWB(s)`);
+}
+function toggleBpFilter() {
+  fixBpOnly = !fixBpOnly;
+  renderFix(rows.filter(r => r.cn === $('facilitySelect').value));
+}
+function applyBpPendency() {
+  const cn = $('facilitySelect').value;
+  if (!isShillongHub(cn)) return;
+  const showAll = $('fixShowAll') && $('fixShowAll').checked;
+  let n = 0;
+  hubPend(rows.filter(r => r.cn === cn)).forEach(r => {
+    if (isShillongBpAvtd(r) && matchPdtFilter(r) && (showAll || isFlagged(r)) && !fixes[fk(r)]) {
+      fixes[fk(r)] = 'Bp pendency';
+      n++;
+    }
+  });
+  if (!n) return toast('No unfixed BP (793001 / 793002) AVTD SL rows left.');
+  saveFixes();
+  renderAll();
+  toast(`Marked ${n} BP PIN AWB(s) as "Bp pendency"`);
 }
 function clearFixes() {
   if (!Object.keys(fixes).length) return toast('No reasons to clear.');
@@ -1660,7 +1697,8 @@ const ACTIONS = {
   feExpand: () => feExpandAll(), feCollapse: () => feCollapseAll(), feToggle: () => feToggleAll(),
   copyFe: () => copyFe(), copyNotes: () => copyNotes(), copyAgeing: () => copyAgeing(), copyAgeingNotes: () => copyAgeingNotes(), goFix: () => showTab('fix'),
   bulk: () => applyBulk(), clear: () => clearFixes(), saveFlags: () => saveFlags(), resetFlags: () => resetFlags(),
-  togglePhoto: () => togglePhotoDrawer(), closePhoto: () => togglePhotoDrawer(false), parsePhotoPaste: () => parsePhotoPaste(), applyPhoto: () => applyPhotoRemarks(), clearPhoto: () => clearPhotoPreview()
+  togglePhoto: () => togglePhotoDrawer(), closePhoto: () => togglePhotoDrawer(false), parsePhotoPaste: () => parsePhotoPaste(), applyPhoto: () => applyPhotoRemarks(), clearPhoto: () => clearPhotoPreview(),
+  toggleBp: () => toggleBpFilter(), applyBp: () => applyBpPendency()
 };
 document.querySelectorAll('[data-act]').forEach(e => {
   const fn = ACTIONS[e.dataset.act];

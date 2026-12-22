@@ -369,3 +369,14 @@ html[data-theme=dark] .photo-edit { background: #121826; border-color: #2a3555; 
 html[data-theme=dark] .ptag-ok { background: #14352a; color: #86efac; }
 html[data-theme=dark] .ptag-fuz { background: #422c0a; color: #fde68a; }
 html[data-theme=dark] .ptag-miss { background: #4c1d24; color: #fecaca; }
+
+/* ---- Shillong BP Pendency bar (793001 / 793002) ---- */
+.bp-bar {
+  display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; justify-content: space-between;
+  margin: 0 0 10px; padding: 8px 12px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff7ed;
+}
+.btn-bp { background: #d97706; }
+.btn-bp:hover { background: #b45309; }
+.bp-tag { display: inline-block; margin-left: 5px; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 8px; background: #ffedd5; color: #9a3412; white-space: nowrap; }
+html[data-theme=dark] .bp-bar { background: #23180c; border-color: #7c3a0f; }
+html[data-theme=dark] .bp-tag { background: #431c08; color: #fdba74; }
